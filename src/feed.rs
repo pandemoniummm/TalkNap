@@ -92,8 +92,7 @@ impl Feed {
     pub fn page_url(&self) -> String { self.page.clone().unwrap_or_else(|| RELEASES_PAGE.to_string()) }
 
     pub fn check_url(&self) -> Result<(), VerifyError> {
-        let inside = ASSET_PREFIXES.iter().any(|p| self.url.starts_with(p) && !self.url[p.len()..].contains(".."));
-        if inside { Ok(()) } else { Err(VerifyError::OutsideRepository) }
+        check_asset_url(&self.url)
     }
 }
 
@@ -133,9 +132,13 @@ pub fn unit_ok(u: &str) -> bool {
 /// The feed's placement ids for `platform` when they're well formed and their signature verifies with one of
 /// `keys`; none otherwise.
 pub fn verified_units(feed: &Feed, platform: &str, keys: &[&str]) -> Option<Vec<String>> {
-    let sig = feed.units_signature.as_deref()?;
-    if feed.units.is_empty() || feed.units.len() > 20 || !feed.units.iter().all(|u| unit_ok(u)) { return None; }
-    units_signature_valid(platform, &feed.units, sig, keys).then(|| feed.units.clone())
+    units_ok(&feed.units, feed.units_signature.as_deref()?, platform, keys)
+}
+
+/// Well formed (1 to 20 ids) and signed for `platform` by one of `keys`.
+fn units_ok(units: &[String], sig: &str, platform: &str, keys: &[&str]) -> Option<Vec<String>> {
+    if units.is_empty() || units.len() > 20 || !units.iter().all(|u| unit_ok(u)) { return None; }
+    units_signature_valid(platform, units, sig, keys).then(|| units.to_vec())
 }
 
 pub fn units_signature_valid(platform: &str, units: &[String], signature: &str, keys: &[&str]) -> bool {
@@ -177,6 +180,122 @@ pub fn verify_file(feed: &Feed, path: &Path, keys: &[&str]) -> Result<(), Verify
     if feed.size != 0 && feed.size != size { return Err(VerifyError::SizeMismatch); }
     if hex != feed.sha256.to_ascii_lowercase() { return Err(VerifyError::HashMismatch); }
     if !signature_valid(&feed.version, &hex, &feed.signature_ed25519, keys) { return Err(VerifyError::BadSignature); }
+    Ok(())
+}
+
+/// The via feed (next-windows.json / next-macos.json): a short list of releases, each a signed step an old copy
+/// can take on its way to the newest one. See `Next::choose`.
+pub fn next_url(platform: &str) -> String {
+    format!("https://github.com/{REPO}/releases/latest/download/next-{platform}.json")
+}
+
+/// The most entries a `next-*.json` may have.
+pub const MAX_RELEASES: usize = 16;
+
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+pub struct Release {
+    /// Copies older than this take this entry. Only the last (default) entry has none.
+    #[serde(default)]
+    pub below: Option<String>,
+    pub version: String,
+    pub url: String,
+    pub size: u64,
+    pub sha256: String,
+}
+
+impl Release {
+    pub fn check_url(&self) -> Result<(), VerifyError> { check_asset_url(&self.url) }
+
+    /// The page to open when updating in place fails.
+    pub fn page_url(&self) -> String { format!("https://github.com/{REPO}/releases/tag/v{}", self.version) }
+}
+
+/// Download links must point into this repository's releases, with no `..`.
+fn check_asset_url(url: &str) -> Result<(), VerifyError> {
+    let inside = ASSET_PREFIXES.iter().any(|p| url.starts_with(p) && !url[p.len()..].contains(".."));
+    if inside { Ok(()) } else { Err(VerifyError::OutsideRepository) }
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+pub struct Next {
+    pub platform: String,
+    pub releases: Vec<Release>,
+    /// Ed25519 over `next_message`, base64.
+    pub signature: String,
+    /// Same as `Feed::units`: signed on their own with `units_message`.
+    #[serde(default)]
+    pub units: Vec<String>,
+    #[serde(default)]
+    pub units_signature: Option<String>,
+}
+
+/// What `Next::signature` signs: "TalkNap-next\n<platform>" and then, for each entry in file order,
+/// "\n<below or ->\t<version>\t<size>\t<sha256 lowercase>\t<url>" (UTF-8). Every field that picks, orders or
+/// fetches a release is in it, so none can be changed, dropped or reordered without breaking the signature.
+pub fn next_message(platform: &str, releases: &[Release]) -> Vec<u8> {
+    let mut m = format!("TalkNap-next\n{platform}");
+    for r in releases {
+        m.push_str(&format!("\n{}\t{}\t{}\t{}\t{}", r.below.as_deref().unwrap_or("-"), r.version, r.size, r.sha256.to_ascii_lowercase(), r.url));
+    }
+    m.into_bytes()
+}
+
+impl Next {
+    /// BOM → JSON → shape → platform → signature. A malformed file is `BadFeed` before the signature is looked at;
+    /// the shape rules also keep a field from smuggling a separator into the signed message.
+    pub fn parse_verified(data: &[u8], platform: &str, keys: &[&str]) -> Result<Next, VerifyError> {
+        let data = data.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(data);   // UTF-8 BOM (PowerShell may write one)
+        let n: Next = serde_json::from_slice(data).map_err(|_| VerifyError::BadFeed)?;
+        n.check_shape()?;
+        if n.platform != platform { return Err(VerifyError::BadFeed); }
+        if !ed25519_valid(&next_message(&n.platform, &n.releases), &n.signature, keys) { return Err(VerifyError::BadSignature); }
+        Ok(n)
+    }
+
+    fn check_shape(&self) -> Result<(), VerifyError> {
+        let Some((default, via)) = self.releases.split_last() else { return Err(VerifyError::BadFeed) };
+        if self.releases.len() > MAX_RELEASES || default.below.is_some() || via.iter().any(|r| r.below.is_none()) {
+            return Err(VerifyError::BadFeed);
+        }
+        let plain = |s: &str| !s.contains(['\t', '\n', '\r']);
+        let ok = self.releases.iter().all(|r| {
+            r.size > 0
+                && r.sha256.len() == 64 && r.sha256.bytes().all(|b| b.is_ascii_hexdigit())
+                && Version::parse(&r.version).is_some()
+                && r.below.as_deref().is_none_or(|b| Version::parse(b).is_some())
+                && plain(&r.version) && plain(&r.url) && plain(&r.sha256) && r.below.as_deref().is_none_or(plain)
+        });
+        if ok { Ok(()) } else { Err(VerifyError::BadFeed) }
+    }
+
+    /// The release a copy at `current` should take: from the top, the first entry whose `below` is above `current`;
+    /// otherwise the default (last) entry.
+    pub fn choose(&self, current: &Version) -> &Release {
+        self.releases.iter()
+            .find(|r| r.below.as_deref().and_then(Version::parse).is_some_and(|b| *current < b))
+            .unwrap_or_else(|| self.default_release())
+    }
+
+    /// The chosen release when it is newer than `current`; none when up to date or `current` isn't a version.
+    pub fn pick(&self, current: &str) -> Option<&Release> {
+        let current = Version::parse(current)?;
+        let r = self.choose(&current);
+        (Version::parse(&r.version)? > current).then_some(r)
+    }
+
+    pub fn default_release(&self) -> &Release { self.releases.last().expect("checked by parse_verified") }
+
+    pub fn verified_units(&self, keys: &[&str]) -> Option<Vec<String>> {
+        units_ok(&self.units, self.units_signature.as_deref()?, &self.platform, keys)
+    }
+}
+
+/// Checks size and SHA-256 only: the signature over them was verified in `Next::parse_verified`.
+pub fn verify_release_file(r: &Release, path: &Path) -> Result<(), VerifyError> {
+    let f = std::fs::File::open(path).map_err(|e| VerifyError::BadPackage(e.to_string()))?;
+    let (hex, size) = sha256_hex_reader(f).map_err(|e| VerifyError::BadPackage(e.to_string()))?;
+    if r.size != size { return Err(VerifyError::SizeMismatch); }
+    if hex != r.sha256.to_ascii_lowercase() { return Err(VerifyError::HashMismatch); }
     Ok(())
 }
 
@@ -316,5 +435,206 @@ mod tests {
         assert_eq!(PUBLIC_KEYS.len(), 2);
         assert_ne!(PUBLIC_KEYS[0], PUBLIC_KEYS[1]);
         assert!(PUBLIC_KEYS.iter().all(|k| B64.decode(k).map(|k| k.len() == 32).unwrap_or(false)));
+    }
+
+    // ---- next-*.json ----
+
+    fn rel(below: Option<&str>, version: &str) -> Release {
+        Release { below: below.map(String::from), version: version.into(), url: format!("{ASSET_PREFIX}v{version}/TalkNap.exe"), size: 1, sha256: SHA.into() }
+    }
+    fn release_json(r: &Release) -> serde_json::Value {
+        let mut o = serde_json::json!({"version": r.version, "url": r.url, "size": r.size, "sha256": r.sha256});
+        if let Some(b) = &r.below { o["below"] = b.clone().into(); }
+        o
+    }
+    fn next_value(platform: &str, releases: &[Release]) -> serde_json::Value {
+        let (k, _) = test_key();
+        let sig = B64.encode(k.sign(&next_message(platform, releases)).as_ref());
+        serde_json::json!({"platform": platform, "releases": releases.iter().map(release_json).collect::<Vec<_>>(), "signature": sig})
+    }
+    fn signed_next(platform: &str, releases: &[Release]) -> String { next_value(platform, releases).to_string() }
+    fn three() -> Vec<Release> { vec![rel(Some("3.2.0"), "3.2.0"), rel(Some("3.4.0"), "3.4.0"), rel(None, "3.5.0")] }
+    fn parse_next(json: &str) -> Result<Next, VerifyError> {
+        let (_, public) = test_key();
+        Next::parse_verified(json.as_bytes(), "windows", &[public.as_str()])
+    }
+    fn v(s: &str) -> Version { Version::parse(s).unwrap() }
+
+    #[test]
+    fn next_message_format() {
+        let r = vec![rel(Some("3.2.0"), "3.2.0"), rel(None, "3.5.0")];
+        assert_eq!(next_message("windows", &r), format!(
+            "TalkNap-next\nwindows\n3.2.0\t3.2.0\t1\t{SHA}\t{ASSET_PREFIX}v3.2.0/TalkNap.exe\n-\t3.5.0\t1\t{SHA}\t{ASSET_PREFIX}v3.5.0/TalkNap.exe").into_bytes());
+    }
+
+    #[test]
+    fn choose_follows_the_first_matching_rule() {
+        let n = parse_next(&signed_next("windows", &three())).unwrap();
+        assert_eq!(n.choose(&v("2.7.1")).version, "3.2.0");
+        assert_eq!(n.choose(&v("3.2.0")).version, "3.4.0");   // below is exclusive
+        assert_eq!(n.choose(&v("3.4.0")).version, "3.5.0");
+        assert_eq!(n.default_release().version, "3.5.0");
+        assert_eq!(n.pick("2.7.1").unwrap().version, "3.2.0");
+    }
+
+    #[test]
+    fn same_version_is_up_to_date() {
+        let n = parse_next(&signed_next("windows", &three())).unwrap();
+        assert!(n.pick("3.5.0").is_none());
+        assert!(n.pick("9.0.0").is_none());
+        assert!(n.pick("x").is_none());
+        assert_eq!(n.pick("3.4.0").unwrap().version, "3.5.0");
+    }
+
+    #[test]
+    fn tampering_is_rejected() {
+        let (k, public) = test_key();
+        let keys = [public.as_str()];
+        let base = next_value("windows", &three());
+        let check = |f: &dyn Fn(&mut serde_json::Value)| {
+            let mut j = base.clone();
+            f(&mut j);
+            assert_eq!(Next::parse_verified(j.to_string().as_bytes(), "windows", &keys).err(), Some(VerifyError::BadSignature), "{j}");
+        };
+        check(&|j| { j["releases"].as_array_mut().unwrap().remove(1); });   // drop a via entry
+        check(&|j| { j["releases"].as_array_mut().unwrap().swap(0, 1); });   // reorder (shape stays valid)
+        check(&|j| j["releases"][0]["below"] = "3.3.0".into());
+        check(&|j| j["releases"][2]["url"] = format!("{ASSET_PREFIX}v3.5.0/Other.exe").into());
+        check(&|j| j["releases"][2]["size"] = 2.into());
+        check(&|j| j["releases"][2]["sha256"] = SHA.replace('3', "4").into());
+        check(&|j| j["releases"][2]["version"] = "3.6.0".into());
+        // signed for the other platform
+        let mac = signed_next("macos", &three());
+        assert!(matches!(Next::parse_verified(mac.as_bytes(), "windows", &keys).err(), Some(VerifyError::BadSignature | VerifyError::BadFeed)));
+        let mut j = next_value("macos", &three());
+        j["platform"] = "windows".into();
+        assert_eq!(Next::parse_verified(j.to_string().as_bytes(), "windows", &keys).err(), Some(VerifyError::BadSignature));
+        // old message formats
+        let old = B64.encode(k.sign(format!("TalkNap\n3.5.0\n{SHA}").as_bytes()).as_ref());
+        let mut j = base.clone();
+        j["signature"] = old.into();
+        assert_eq!(Next::parse_verified(j.to_string().as_bytes(), "windows", &keys).err(), Some(VerifyError::BadSignature));
+        let units = B64.encode(k.sign(&units_message("windows", &["DAN-a".to_string()])).as_ref());
+        j["signature"] = units.into();
+        assert_eq!(Next::parse_verified(j.to_string().as_bytes(), "windows", &keys).err(), Some(VerifyError::BadSignature));
+    }
+
+    #[test]
+    fn bad_shapes_are_rejected() {
+        let bad = |releases: Vec<Release>| assert_eq!(parse_next(&signed_next("windows", &releases)).err(), Some(VerifyError::BadFeed), "{releases:?}");
+        bad(vec![]);
+        bad(vec![rel(Some("3.2.0"), "3.2.0")]);   // no default
+        bad(vec![rel(None, "3.4.0"), rel(None, "3.5.0")]);   // two defaults
+        bad(vec![rel(None, "3.5.0"), rel(Some("3.2.0"), "3.2.0")]);   // default not last
+        let mut many: Vec<Release> = (0..16).map(|i| rel(Some("3.2.0"), &format!("3.{i}.0"))).collect();
+        many.push(rel(None, "3.5.0"));   // 17
+        bad(many.clone());
+        many.remove(0);   // 16 is fine
+        assert!(parse_next(&signed_next("windows", &many)).is_ok());
+        let mut r = rel(None, "3.5.0"); r.size = 0; bad(vec![r]);
+        let mut r = rel(None, "3.5.0"); r.sha256 = SHA[1..].into(); bad(vec![r]);
+        let mut r = rel(None, "3.5.0"); r.sha256 = SHA.replace('3', "g"); bad(vec![r]);
+        bad(vec![rel(None, "1.0.0-beta")]);
+        bad(vec![rel(Some("x"), "3.2.0"), rel(None, "3.5.0")]);
+        for c in ["\t", "\n", "\r"] {
+            let mut r = rel(None, "3.5.0"); r.url = format!("{ASSET_PREFIX}v3.5.0/{c}x.exe"); bad(vec![r]);
+            let mut r = rel(None, "3.5.0"); r.version = format!("3.5.0{c}"); bad(vec![r]);
+            let mut r = rel(None, "3.5.0"); r.sha256 = format!("{}{c}", &SHA[1..]); bad(vec![r]);
+            let mut b = rel(Some("3.2.0"), "3.2.0"); b.below = Some(format!("3.2.0{c}")); bad(vec![b, rel(None, "3.5.0")]);
+        }
+        // plain JSON failure, and a file for another platform
+        assert_eq!(parse_next("{}").err(), Some(VerifyError::BadFeed));
+        assert_eq!(parse_next(&signed_next("macos", &three())).err(), Some(VerifyError::BadFeed));
+    }
+
+    #[test]
+    fn next_accepts_bom_and_crlf() {
+        let pretty = serde_json::to_string_pretty(&next_value("windows", &three())).unwrap().replace('\n', "\r\n");
+        let mut data = vec![0xEF, 0xBB, 0xBF];
+        data.extend_from_slice(pretty.as_bytes());
+        let (_, public) = test_key();
+        assert!(Next::parse_verified(&data, "windows", &[public.as_str()]).is_ok());
+    }
+
+    #[test]
+    fn unknown_fields_are_ignored() {
+        let mut j = next_value("windows", &three());
+        j["extra"] = 1.into();
+        j["releases"][0]["arch"] = "x".into();
+        assert!(parse_next(&j.to_string()).is_ok());
+    }
+
+    #[test]
+    fn uppercase_sha_verifies() {
+        let path = std::env::temp_dir().join(format!("talknap-feed-upper-{}", std::process::id()));
+        std::fs::write(&path, b"x").unwrap();
+        let (hex, size) = sha256_hex_reader(&b"x"[..]).unwrap();
+        let mut r = rel(None, "3.5.0");
+        r.sha256 = hex.to_uppercase();
+        r.size = size;
+        // the signature is over the lowercase form, so an uppercase file still verifies
+        let n = parse_next(&signed_next("windows", &[r])).unwrap();
+        assert_eq!(verify_release_file(n.default_release(), &path), Ok(()));
+        std::fs::remove_file(&path).ok();
+    }
+
+    #[test]
+    fn backup_key_verifies() {
+        let (_, public) = test_key();
+        let json = signed_next("windows", &three());
+        let other = PUBLIC_KEYS[0];
+        assert!(Next::parse_verified(json.as_bytes(), "windows", &[other, public.as_str()]).is_ok());
+        assert_eq!(Next::parse_verified(json.as_bytes(), "windows", &[other]).err(), Some(VerifyError::BadSignature));
+        assert_eq!(Next::parse_verified(json.as_bytes(), "windows", &[]).err(), Some(VerifyError::BadSignature));
+    }
+
+    #[test]
+    fn release_file_and_urls() {
+        let path = std::env::temp_dir().join(format!("talknap-feed-file-{}", std::process::id()));
+        std::fs::write(&path, b"hello").unwrap();
+        let (hex, size) = sha256_hex_reader(&b"hello"[..]).unwrap();
+        let mut r = rel(None, "3.5.0");
+        r.sha256 = hex;
+        r.size = size;
+        assert_eq!(verify_release_file(&r, &path), Ok(()));
+        let mut bad = r.clone();
+        bad.size = size + 1;
+        assert_eq!(verify_release_file(&bad, &path), Err(VerifyError::SizeMismatch));
+        let mut bad = r.clone();
+        bad.sha256 = SHA.into();
+        assert_eq!(verify_release_file(&bad, &path), Err(VerifyError::HashMismatch));
+        std::fs::remove_file(&path).ok();
+        assert!(matches!(verify_release_file(&r, &path), Err(VerifyError::BadPackage(_))));
+
+        assert_eq!(r.check_url(), Ok(()));
+        r.url = "https://github.com/someone/TalkNap/releases/download/v1/x.exe".into();
+        assert_eq!(r.check_url(), Err(VerifyError::OutsideRepository));
+        r.url = format!("{ASSET_PREFIX}../../evil");
+        assert_eq!(r.check_url(), Err(VerifyError::OutsideRepository));
+        assert_eq!(rel(None, "3.5.0").page_url(), "https://github.com/pandemoniummm/TalkNap/releases/tag/v3.5.0");
+        assert_eq!(next_url("macos"), "https://github.com/pandemoniummm/TalkNap/releases/latest/download/next-macos.json");
+    }
+
+    #[test]
+    fn next_units() {
+        let (k, public) = test_key();
+        let keys = [public.as_str()];
+        let mut j = next_value("windows", &three());
+        assert!(parse_next(&j.to_string()).unwrap().verified_units(&keys).is_none());   // none in the file
+        let units = vec!["DAN-test1".to_string(), "DAN-test2".to_string()];
+        j["units"] = serde_json::json!(units);
+        j["units_signature"] = B64.encode(k.sign(&units_message("windows", &units)).as_ref()).into();
+        let n = parse_next(&j.to_string()).unwrap();
+        assert_eq!(n.verified_units(&keys), Some(units.clone()));
+        assert!(n.verified_units(PUBLIC_KEYS).is_none());   // another key
+        let mut g = n.clone();
+        g.units.push("DAN-test3".into());
+        assert!(g.verified_units(&keys).is_none());
+        let mut g = n.clone();
+        g.units = vec![];
+        assert!(g.verified_units(&keys).is_none());
+        // the other platform's list
+        j["units_signature"] = B64.encode(k.sign(&units_message("macos", &units)).as_ref()).into();
+        assert!(parse_next(&j.to_string()).unwrap().verified_units(&keys).is_none());
     }
 }
