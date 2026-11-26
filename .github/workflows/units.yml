@@ -3,11 +3,11 @@ name: units
 # Puts the ad placement ids in ad-units/ (main) into the latest release's update feeds, signed, without a new
 # release: for when KakaoTalk changes the bottom banner's id (#10). Run by hand (Actions → units → Run workflow)
 # after the new id is in ad-units/<platform>.txt on main. The apps pick the list up at their next update check.
-# The feeds' other fields and their signatures stay as they are. Copies before 2.5.1 ignore the list (it is signed
-# with Ed25519 now).
+# The feeds' other fields and their signatures stay as they are.
 #
-# Both feed names are re-signed: feed-*.json (2.6.0 and later, "TalkNap-units" messages) and update-*.json (2.5.2,
-# which skipped 2.6.0's names and still reads the old "KakaoAdHide-units" messages, hence --legacy).
+# Only next-*.json (2.7.1 and later, "TalkNap-units" messages) is re-signed. feed-*.json, update-*.json and
+# latest-*.json are the fixed bridge files (packaging/bridge/), carried byte for byte: the versions reading them
+# update to their bridge release first and then read next-*.json.
 
 on:
   workflow_dispatch:
@@ -31,25 +31,16 @@ jobs:
           $tag = gh release view --repo "${{ github.repository }}" --json tagName -q .tagName
           if (-not $tag) { throw 'no published release' }
           New-Item -ItemType Directory -Force dist | Out-Null
-          # feed-*.json from 2.6.0 on, update-*.json for 2.5.2; latest-*.json is the older bridge and isn't touched
-          gh release download $tag --repo "${{ github.repository }}" -D dist -p feed-windows.json -p feed-macos.json -p update-windows.json -p update-macos.json
-          # a release may lack some of them (one older than 2.6.0 has no feed-*.json): skip what isn't there
-          $done = @()
+          gh release download $tag --repo "${{ github.repository }}" -D dist -p next-windows.json -p next-macos.json
+          $files = @()
           foreach ($p in 'windows', 'macos') {
-            foreach ($f in @(@{ name = "feed-$p.json"; legacy = $false }, @{ name = "update-$p.json"; legacy = $true })) {
-              $path = "dist/$($f.name)"
-              if (-not (Test-Path $path)) { "skipped $($f.name) (not in $tag)"; continue }
-              if ($f.legacy) {
-                cargo run --locked --release --quiet --manifest-path tools/feed-sign/Cargo.toml -- units $path $p --legacy
-              } else {
-                cargo run --locked --release --quiet --manifest-path tools/feed-sign/Cargo.toml -- units $path $p
-              }
-              if ($LASTEXITCODE -ne 0) { throw "feed-sign units $($f.name) failed" }
-              $done += $path
-            }
+            $path = "dist/next-$p.json"
+            if (-not (Test-Path $path)) { throw "no next-$p.json in $tag (releases before 2.7.1 have none)" }
+            cargo run --locked --release --quiet --manifest-path tools/feed-sign/Cargo.toml -- units $path $p
+            if ($LASTEXITCODE -ne 0) { throw "feed-sign units next-$p.json failed" }
+            $files += $path
           }
-          if ($done.Count -eq 0) { throw "no feed-*.json or update-*.json in $tag" }
-          Get-Content $done | Select-String 'version|DAN-'
-          gh release upload $tag --repo "${{ github.repository }}" --clobber @done
+          Get-Content $files | Select-String '"version"|DAN-'
+          gh release upload $tag --repo "${{ github.repository }}" --clobber @files
           if ($LASTEXITCODE -ne 0) { throw 'upload failed' }
           "updated the feeds of $tag"
