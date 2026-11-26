@@ -216,17 +216,27 @@ fn check_asset_url(url: &str) -> Result<(), VerifyError> {
     if inside { Ok(()) } else { Err(VerifyError::OutsideRepository) }
 }
 
-#[derive(Debug, Clone, Deserialize, PartialEq)]
+/// The file as parsed, before any check. Private so a `Next` (whose lists callers may trust) can only come from
+/// `Next::parse_verified`.
+#[derive(Deserialize)]
+struct RawNext {
+    platform: String,
+    releases: Vec<Release>,
+    signature: String,
+    #[serde(default)]
+    units: Vec<String>,
+    #[serde(default)]
+    units_signature: Option<String>,
+}
+
+/// A `next-*.json` that passed `Next::parse_verified`: well formed, for this platform, correctly signed.
+#[derive(Debug, Clone, PartialEq)]
 pub struct Next {
-    pub platform: String,
-    pub releases: Vec<Release>,
-    /// Ed25519 over `next_message`, base64.
-    pub signature: String,
+    platform: String,
+    releases: Vec<Release>,
     /// Same as `Feed::units`: signed on their own with `units_message`.
-    #[serde(default)]
-    pub units: Vec<String>,
-    #[serde(default)]
-    pub units_signature: Option<String>,
+    units: Vec<String>,
+    units_signature: Option<String>,
 }
 
 /// What `Next::signature` signs: "TalkNap-next\n<platform>" and then, for each entry in file order,
@@ -245,28 +255,16 @@ impl Next {
     /// the shape rules also keep a field from smuggling a separator into the signed message.
     pub fn parse_verified(data: &[u8], platform: &str, keys: &[&str]) -> Result<Next, VerifyError> {
         let data = data.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(data);   // UTF-8 BOM (PowerShell may write one)
-        let n: Next = serde_json::from_slice(data).map_err(|_| VerifyError::BadFeed)?;
-        n.check_shape()?;
-        if n.platform != platform { return Err(VerifyError::BadFeed); }
-        if !ed25519_valid(&next_message(&n.platform, &n.releases), &n.signature, keys) { return Err(VerifyError::BadSignature); }
-        Ok(n)
+        let raw: RawNext = serde_json::from_slice(data).map_err(|_| VerifyError::BadFeed)?;
+        check_shape(&raw.releases)?;
+        if raw.platform != platform { return Err(VerifyError::BadFeed); }
+        if !ed25519_valid(&next_message(&raw.platform, &raw.releases), &raw.signature, keys) { return Err(VerifyError::BadSignature); }
+        Ok(Next { platform: raw.platform, releases: raw.releases, units: raw.units, units_signature: raw.units_signature })
     }
 
-    fn check_shape(&self) -> Result<(), VerifyError> {
-        let Some((default, via)) = self.releases.split_last() else { return Err(VerifyError::BadFeed) };
-        if self.releases.len() > MAX_RELEASES || default.below.is_some() || via.iter().any(|r| r.below.is_none()) {
-            return Err(VerifyError::BadFeed);
-        }
-        let plain = |s: &str| !s.contains(['\t', '\n', '\r']);
-        let ok = self.releases.iter().all(|r| {
-            r.size > 0
-                && r.sha256.len() == 64 && r.sha256.bytes().all(|b| b.is_ascii_hexdigit())
-                && Version::parse(&r.version).is_some()
-                && r.below.as_deref().is_none_or(|b| Version::parse(b).is_some())
-                && plain(&r.version) && plain(&r.url) && plain(&r.sha256) && r.below.as_deref().is_none_or(plain)
-        });
-        if ok { Ok(()) } else { Err(VerifyError::BadFeed) }
-    }
+    pub fn platform(&self) -> &str { &self.platform }
+
+    pub fn releases(&self) -> &[Release] { &self.releases }
 
     /// The release a copy at `current` should take: from the top, the first entry whose `below` is above `current`;
     /// otherwise the default (last) entry.
@@ -288,6 +286,23 @@ impl Next {
     pub fn verified_units(&self, keys: &[&str]) -> Option<Vec<String>> {
         units_ok(&self.units, self.units_signature.as_deref()?, &self.platform, keys)
     }
+}
+
+/// 1 to 16 entries: every one but the last has `below`, the last (default) has none; each is well formed.
+fn check_shape(releases: &[Release]) -> Result<(), VerifyError> {
+    let Some((default, via)) = releases.split_last() else { return Err(VerifyError::BadFeed) };
+    if releases.len() > MAX_RELEASES || default.below.is_some() || via.iter().any(|r| r.below.is_none()) {
+        return Err(VerifyError::BadFeed);
+    }
+    let plain = |s: &str| !s.contains(['\t', '\n', '\r']);
+    let ok = releases.iter().all(|r| {
+        r.size > 0
+            && r.sha256.len() == 64 && r.sha256.bytes().all(|b| b.is_ascii_hexdigit())
+            && Version::parse(&r.version).is_some()
+            && r.below.as_deref().is_none_or(|b| Version::parse(b).is_some())
+            && plain(&r.version) && plain(&r.url) && plain(&r.sha256) && r.below.as_deref().is_none_or(plain)
+    });
+    if ok { Ok(()) } else { Err(VerifyError::BadFeed) }
 }
 
 /// Checks size and SHA-256 only: the signature over them was verified in `Next::parse_verified`.
@@ -505,7 +520,7 @@ mod tests {
         check(&|j| j["releases"][2]["version"] = "3.6.0".into());
         // signed for the other platform
         let mac = signed_next("macos", &three());
-        assert!(matches!(Next::parse_verified(mac.as_bytes(), "windows", &keys).err(), Some(VerifyError::BadSignature | VerifyError::BadFeed)));
+        assert_eq!(Next::parse_verified(mac.as_bytes(), "windows", &keys).err(), Some(VerifyError::BadFeed));
         let mut j = next_value("macos", &three());
         j["platform"] = "windows".into();
         assert_eq!(Next::parse_verified(j.to_string().as_bytes(), "windows", &keys).err(), Some(VerifyError::BadSignature));
@@ -536,6 +551,7 @@ mod tests {
         let mut r = rel(None, "3.5.0"); r.sha256 = SHA.replace('3', "g"); bad(vec![r]);
         bad(vec![rel(None, "1.0.0-beta")]);
         bad(vec![rel(Some("x"), "3.2.0"), rel(None, "3.5.0")]);
+        bad(vec![rel(Some("-"), "3.2.0"), rel(None, "3.5.0")]);   // would sign like a missing `below`
         for c in ["\t", "\n", "\r"] {
             let mut r = rel(None, "3.5.0"); r.url = format!("{ASSET_PREFIX}v3.5.0/{c}x.exe"); bad(vec![r]);
             let mut r = rel(None, "3.5.0"); r.version = format!("3.5.0{c}"); bad(vec![r]);
