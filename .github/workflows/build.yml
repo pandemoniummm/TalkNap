@@ -170,6 +170,7 @@ jobs:
         shell: powershell
         env:
           SIGNING_KEY_ED25519: ${{ secrets.SIGNING_KEY_ED25519 }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           if (-not $env:SIGNING_KEY_ED25519) { throw 'SIGNING_KEY_ED25519 secret is not set (docs/development.md)' }
           $tag = "${{ github.ref_name }}"
@@ -197,6 +198,16 @@ jobs:
           $fixed = @('windows', 'macos' | Where-Object { Test-Path "packaging/bridge/feed-$_.json" })
           if ($fixed.Count -eq 1) { throw "packaging/bridge/ has feed-$($fixed[0]).json but not the other platform's" }
           $bridge = $fixed.Count -eq 0
+          if ($bridge) {
+            # Only the first published release reading next-*.json is the bridge. If one is out already, its feed-*.json
+            # was not committed: making them again would point 2.6.0 and 2.7.0 here and leave that release unchecked.
+            # (drafts don't count; a failed query stops the run rather than passing as "none")
+            $published = gh api "repos/${{ github.repository }}/releases" --paginate -q '.[] | select(.draft | not) | .assets[].name'
+            if ($LASTEXITCODE -ne 0) { throw 'could not list the published releases to check for an earlier bridge release' }
+            if ($published -contains 'next-windows.json' -or $published -contains 'next-macos.json') {
+              throw 'a published release already has next-*.json: commit its feed-*.json to packaging/bridge/ first (packaging/bridge/README.md)'
+            }
+          }
           foreach ($p in 'windows', 'macos') {
             # next-*.json: the feed 2.7.1 and later read: the via entries (packaging/via-*.json) and then this
             # release, signed as one list, with the bottom banner's ad placement ids (ad-units/) signed on their own;
@@ -221,8 +232,15 @@ jobs:
             if ($bridge) {
               $checks = @("2.6.0 feed-$p.json $env:VERSION", "2.7.0 feed-$p.json $env:VERSION")
             } else {
-              $from = @((Get-Content "packaging/bridge/feed-$p.json" -Raw | ConvertFrom-Json).version)
-              foreach ($e in @(Get-Content "packaging/via-$p.json" -Raw | ConvertFrom-Json)) { $from += $e.version }
+              $fixedVersion = (Get-Content "packaging/bridge/feed-$p.json" -Raw | ConvertFrom-Json).version
+              if (-not $fixedVersion) { throw "packaging/bridge/feed-$p.json has no version" }
+              $from = @($fixedVersion)
+              # (assigned first: Windows PowerShell 5.1 passes a JSON array on as one object; [] gives no entries)
+              $via = Get-Content "packaging/via-$p.json" -Raw | ConvertFrom-Json
+              foreach ($e in $via) {
+                if (-not $e.version) { throw "packaging/via-$p.json has an entry without a version" }
+                $from += $e.version
+              }
               $checks = @()
               foreach ($v in $from | Select-Object -Unique) {
                 # (a new run of the bridge release's own tag: its app checked next-*.json above with --verify-feed)

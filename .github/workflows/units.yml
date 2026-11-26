@@ -32,6 +32,13 @@ jobs:
           if (-not $tag) { throw 'no published release' }
           New-Item -ItemType Directory -Force dist | Out-Null
           gh release download $tag --repo "${{ github.repository }}" -D dist -p next-windows.json -p next-macos.json
+          if ($LASTEXITCODE -ne 0) {
+            # (gh also fails when no asset matches; tell that apart from a network or auth failure)
+            $names = gh release view $tag --repo "${{ github.repository }}" --json assets -q '.assets[].name'
+            if ($LASTEXITCODE -ne 0) { throw "could not read the assets of $tag" }
+            if ($names -notcontains 'next-windows.json' -and $names -notcontains 'next-macos.json') { throw "no next-*.json in $tag (releases before 2.7.1 have none)" }
+            throw "could not download next-*.json from $tag"
+          }
           $files = @()
           foreach ($p in 'windows', 'macos') {
             $path = "dist/next-$p.json"

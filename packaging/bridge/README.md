@@ -37,6 +37,6 @@
 2.6.0과 2.7.0은 `feed-*.json`을 읽습니다. `next-*.json`을 읽는 첫 공개 릴리스가 브릿지 버전이고, 계획은 2.7.1입니다(2.7.1 초안을 버리면 2.7.2가 브릿지 버전).
 
 - 여기에 `feed-*.json`이 없으면 CI는 이번 릴리스를 브릿지 릴리스로 보고 `feed-sign bridge`로 `feed-*.json`을 만듭니다. 그리고 실제 v2.6.0·v2.7.0 exe·앱의 `--verify-update`로 이 파일과 이번 패키지를 받아들이는지 확인합니다.
-- **2.7.1(브릿지 릴리스)을 공개한 뒤** 그 릴리스의 `feed-windows.json`·`feed-macos.json` 두 개를 내려받아 여기에 커밋하고, `SHA256SUMS`에 두 줄을 더합니다(같은 커밋). 두 파일 중 하나만 있으면 CI가 멈춥니다.
+- **2.7.1(브릿지 릴리스)을 공개한 뒤** 그 릴리스의 `feed-windows.json`·`feed-macos.json` 두 개를 내려받아 여기에 커밋하고, `SHA256SUMS`에 두 줄을 더합니다(같은 커밋). 두 파일 중 하나만 있거나, 공개된 릴리스에 이미 `next-*.json`이 있는데 여기에 `feed-*.json`이 없으면 CI가 멈춥니다(브릿지 릴리스가 두 번 생기지 않게).
 - 그 뒤 릴리스는 이 두 파일을 그대로 올리고, 출발점(이 파일의 `version`과 `packaging/via-*.json`의 각 `version`)마다 그 릴리스의 exe·앱이 `--verify-update next-*.json`으로 다음 칸을 받아들이는지 확인합니다.
-- 비상구: 브릿지 버전의 `next-*.json` 읽기나 옮기기에 버그가 있으면, 고친 버전을 가리키게 `feed-sign bridge <패키지> <버전> v<버전> <feed.json>`으로 `feed-*.json`을 다시 만들어 바꿀 수 있습니다(서명 키는 사용자가 다룹니다). 바꿀 때는 `SHA256SUMS`와 이 문서를 같은 커밋에서 고칩니다. 평소에는 바꾸지 않습니다.
+- 비상구: 브릿지 버전의 `next-*.json` 읽기나 옮기기에 버그가 있으면, 고친 버전을 가리키게 `feed-sign bridge <패키지> <버전> v<버전> <feed.json>`으로 `feed-*.json`을 다시 만들어 바꿀 수 있습니다(서명 키는 사용자가 다룹니다). 커밋한 뒤에는 CI가 해시만 보므로, 커밋하기 전에 브릿지 릴리스가 했던 확인을 손으로 합니다: 실제 v2.6.0(`KakaoAdHide-windows.exe`, `KakaoAdHide-macos.dmg` 안 `KakaoAdHide.app`)과 v2.7.0(`TalkNap.exe`, `TalkNap.dmg` 안 `TalkNap.app`)으로 `--verify-update <새 feed-*.json> <그 버전의 패키지>`가 0으로 끝나는지 봅니다(Windows는 Claude 셸이 아닌 사용자 PowerShell에서). 바꿀 때는 `SHA256SUMS`와 이 문서를 같은 커밋에서 고칩니다. 평소에는 바꾸지 않습니다.
