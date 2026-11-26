@@ -128,7 +128,9 @@ fn check_platform(platform: &str) -> R {
 
 fn check_version_tag(version: &str, tag: &str) -> R {
     if feed::Version::parse(version).is_none() { return Err(format!("not a version: {version}")); }
-    if tag.is_empty() || !tag.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-') { return Err(format!("not a tag: {tag}")); }
+    if tag.is_empty() || !tag.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-') || tag.contains("..") { return Err(format!("not a tag: {tag}")); }
+    // Release::page_url builds the release page from v<version>
+    if tag != format!("v{version}") { return Err(format!("tag {tag} is not v{version}")); }
     Ok(())
 }
 
@@ -162,6 +164,8 @@ fn next(package: &Path, version: &str, tag: &str, platform: &str, out: &Path, vi
     let (sha, size) = hash_package(package)?;
     releases.push(Release { below: None, version: version.into(), url: format!("{}{tag}/{name}", feed::ASSET_PREFIX), size, sha256: sha });
 
+    // the app refuses an entry whose url is outside this repository's releases: never sign one
+    if let Some(r) = releases.iter().find(|r| r.check_url().is_err()) { return Err(format!("url of {} is outside {}: {}", r.version, feed::ASSET_PREFIX, r.url)); }
     let sig = B64.encode(key.sign(&feed::next_message(platform, &releases)).as_ref());
     let mut f = Map::new();
     f.insert("platform".into(), platform.into());
@@ -317,9 +321,32 @@ mod tests {
             assert!(next(&package, "2.7.1", "v2.7.1", "windows", &out, Some(&via), &key, &keys).is_err());
             assert!(!out.exists());
         }
+        let mut off = via_entry(Some("2.7.0"), "2.7.0");
+        off["url"] = "https://example.com/x.exe".into();
+        let mut dots = via_entry(Some("2.7.0"), "2.7.0");
+        dots["url"] = format!("{}v2.7.0/../x.exe", feed::ASSET_PREFIX).into();
+        for e in [off, dots] {
+            let via = write_via(&d, vec![e]);
+            assert!(next(&package, "2.7.1", "v2.7.1", "windows", &out, Some(&via), &key, &keys).is_err());
+        }
+        assert!(next(&package, "2.7.1", "v..2.7.1", "windows", &out, None, &key, &keys).is_err());
+        assert!(!out.exists());
         std::fs::write(d.join("via.json"), "{}").unwrap();
         assert!(next(&package, "2.7.1", "v2.7.1", "windows", &out, Some(&d.join("via.json")), &key, &keys).is_err());
         assert!(next(&package, "2.7.1", "v2.7.1", "linux", &out, None, &key, &keys).is_err());
+        assert!(!out.exists());
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn the_tag_must_be_v_plus_version() {
+        let (d, package) = dir("tag");
+        let (key, public) = test_key();
+        let keys = [public.as_str()];
+        let out = d.join("out.json");
+        assert!(next(&package, "2.7.1", "v2.7.2", "windows", &out, None, &key, &keys).is_err());
+        assert!(next(&package, "2.7.1", "2.7.1", "windows", &out, None, &key, &keys).is_err());
+        assert!(bridge(&package, "2.7.1", "v2.7.2", &out, &key, &keys).is_err());
         assert!(!out.exists());
         std::fs::remove_dir_all(d).unwrap();
     }
@@ -373,8 +400,10 @@ mod tests {
         assert_eq!(n.verified_units(&keys), Some(vec!["DAN-abc".to_string(), "DAN-def".to_string()]));
         assert_eq!(n.releases().len(), 1);
         // a file that does not verify is not touched
+        let before = std::fs::read(&out).unwrap();
         let wrong = ["AAAA"];
         assert!(units(&out, "windows", Some(&ids), &key, &wrong).is_err());
+        assert_eq!(std::fs::read(&out).unwrap(), before);
         std::fs::remove_dir_all(d).unwrap();
     }
 
