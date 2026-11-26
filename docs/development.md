@@ -13,7 +13,7 @@ Rust 하나로 두 플랫폼을 만듭니다.
 | `packaging/` | `windows/build.ps1`(`dist/TalkNap.exe`), `macos/build.sh`(`TalkNap.app` 번들·서명·`dist/TalkNap.dmg`), `macos/Info.plist` |
 | `tools/` | 업데이트 정보 만들기·서명(`feed-sign/`, Ed25519), macOS 코드 서명 인증서(`new-macos-signing-cert.sh`), 이 PC에 남은 옛 이름 흔적 찾기(`find-old-traces.ps1`, 읽기만 함) |
 | `packaging/bridge/` | 옛 버전이 읽는 브릿지 파일: `latest-*.json`(2.5.1 이하, 2.5.2 브릿지 버전)과 `update-*.json`(2.5.2, 2.6.0 브릿지 버전), `feed-*.json`(2.6.0~2.7.0, 2.7.1 브릿지 버전, 공개 뒤 커밋), 해시 파일 `SHA256SUMS`. 고치지 않음 |
-| `packaging/via-*.json` | `next-*.json`에 넣을 경유 버전 목록(`below`·`version`·`url`·`size`·`sha256`). 지금은 `[]` |
+| `packaging/via-*.json` | `next-*.json`에 넣을 경유 버전 목록(`below`·`version`·`url`·`size`·`sha256`). 처음엔 빈 목록 `[]` |
 | `assets/` | 아이콘 원본: 앱 아이콘(`icon.svg`), 선 아이콘(`icon-line.svg`, 사이드바 버튼과 트레이 모양) |
 | `tools/icon-gen/` | `icon.svg`에서 `packaging/windows/app.ico`, `packaging/macos/AppIcon.icns`, `assets/icon-256.png`을, `dmg-background.svg`에서 dmg 창 배경(`packaging/macos/dmg-background*.png`)을 만드는 도구 |
 | `ad-units/` | 빈 광고를 줄 하단 배너의 광고 자리 ID(플랫폼별). 앱에 들어가고 업데이트 정보에도 서명해 실음 |
