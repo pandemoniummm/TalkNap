@@ -32,14 +32,14 @@ TalkNap(예전 이름 KakaoAdHide): 카카오톡 PC(Windows, macOS) 광고 칸�
 
 설치된 옛 버전이 계속 업데이트를 받을 수 있어야 합니다. 다음은 바꾸지 않습니다.
 
-- 업데이트 피드 이름 `feed-windows.json`, `feed-macos.json`(2.6.0부터). 브릿지 파일 `update-*.json`(2.5.2가 읽음)과 `latest-*.json`(2.5.1 이하가 읽음)은 각각 2.6.0·2.5.2 릴리스의 것으로 고정해 릴리스마다 그대로 올립니다(`packaging/bridge/`, [update-*.json](docs/update-feed.md#브릿지-버전-260), [latest-*.json](docs/update-feed.md#브릿지-버전-252))
+- 업데이트 피드 이름 `next-windows.json`, `next-macos.json`(2.7.1부터). 브릿지 파일 `feed-*.json`(2.6.0~2.7.0이 읽음, 2.7.1 릴리스의 것), `update-*.json`(2.5.2가 읽음), `latest-*.json`(2.5.1 이하가 읽음)은 각각 2.7.1·2.6.0·2.5.2 릴리스의 것으로 고정해 릴리스마다 그대로 올립니다. 여섯 파일은 `packaging/bridge/SHA256SUMS`의 해시로 고정하고 다시 서명하지 않습니다(`packaging/bridge/`, [feed-*.json](docs/update-feed.md#브릿지-버전-271), [update-*.json](docs/update-feed.md#브릿지-버전-260), [latest-*.json](docs/update-feed.md#브릿지-버전-252))
 - 업데이트 서명: `src/keys.rs`의 Ed25519 공개키(2.5.1부터)
-- 서명 문구: 앱은 `TalkNap\n…`, `TalkNap-units\n…`(2.6.0부터). 옛 문구 `KakaoAdHide\n…`, `KakaoAdHide-units\n…`는 `update-*.json` 브릿지용으로 `tools/feed-sign`의 `--legacy`에만 남깁니다.
+- 서명 문구: 앱은 `TalkNap-next\n…`(2.7.1부터, `next-*.json`), `TalkNap-units\n…`(2.6.0부터, 광고 자리 목록). `TalkNap\n…`(`feed-*.json`)과 옛 문구 `KakaoAdHide\n…`, `KakaoAdHide-units\n…`는 고정된 브릿지 파일 안에만 남고, 앱과 `tools/feed-sign`에는 없습니다.
 - 내려받기 주소 앞부분 `ASSET_PREFIXES`(새 TalkNap 저장소 주소와 옛 KakaoAdHide 주소, 둘 다 받음)
 - Windows(2.7.0부터): `%LOCALAPPDATA%\TalkNap\TalkNap.exe`, 시작 프로그램 `TalkNap.lnk`, `HKCU\Software\TalkNap`, `…\Uninstall\TalkNap`, AppUserModelID `pandemoniummm.TalkNap`, 뮤텍스 `Local\TalkNap`, 종료 이벤트 `Local\TalkNap.Quit`
 - 명령줄 옵션 `--run`, `--uninstall`, `--update`, `--quiet`
 - macOS(2.7.0부터): `TalkNap.app`, 번들 ID `io.github.pandemoniummm.TalkNap`, 코드 서명 인증서 "TalkNap Code Signing"(`SIGNING_CERT_SHA1`, 맥의 `~/.keys/talknap-macos-signing.*`). 이 셋의 짝인 `TalkNap.app`만 업데이트로 받습니다. **인증서를 바꾸면 설치된 앱이 업데이트를 거부합니다.**
-- macOS 서명을 나중에 바꾸면(예: Developer ID) 설치된 앱이 업데이트를 받지 못합니다. 설치된 앱은 늘 최신 `feed-*.json`을 읽으므로, 새 피드 이름으로 브릿지 버전을 하나 더 만들어야 합니다.
+- macOS 서명을 나중에 바꾸면(예: Developer ID) 설치된 앱이 업데이트를 받지 못합니다. 설치된 앱은 늘 최신 `next-*.json`을 읽으므로, 두 서명을 모두 받아들이는 버전을 `via` 경유 버전으로 먼저 거쳐 가게 해야 합니다.
 - 저장소 이름은 `TalkNap`입니다. `KakaoAdHide`라는 저장소를 다시 만들지 않습니다. 2.6.0은 옛 주소가 새 저장소로 리디렉트돼서 업데이트를 받는데, 같은 이름의 새 저장소가 생기면 그 리디렉트가 끊깁니다.
 
 ## 옮기기용으로 남겨 둔 옛 이름 (정리 버전 전까지 지우지 않음)

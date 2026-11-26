@@ -12,7 +12,8 @@ Rust 하나로 두 플랫폼을 만듭니다.
 | `src/platform/` | `windows.rs`(설치·레지스트리·UAC·인증서 저장소), `macos.rs`(앱 번들·키체인·LaunchAgent) |
 | `packaging/` | `windows/build.ps1`(`dist/TalkNap.exe`), `macos/build.sh`(`TalkNap.app` 번들·서명·`dist/TalkNap.dmg`), `macos/Info.plist` |
 | `tools/` | 업데이트 정보 만들기·서명(`feed-sign/`, Ed25519), macOS 코드 서명 인증서(`new-macos-signing-cert.sh`), 이 PC에 남은 옛 이름 흔적 찾기(`find-old-traces.ps1`, 읽기만 함) |
-| `packaging/bridge/` | 옛 버전이 읽는 브릿지 파일: `latest-*.json`(2.5.1 이하, 2.5.2 브릿지 버전)과 `update-*.json`(2.5.2, 2.6.0 브릿지 버전). 고치지 않음 |
+| `packaging/bridge/` | 옛 버전이 읽는 브릿지 파일: `latest-*.json`(2.5.1 이하, 2.5.2 브릿지 버전)과 `update-*.json`(2.5.2, 2.6.0 브릿지 버전), `feed-*.json`(2.6.0~2.7.0, 2.7.1 브릿지 버전, 공개 뒤 커밋), 해시 파일 `SHA256SUMS`. 고치지 않음 |
+| `packaging/via-*.json` | `next-*.json`에 넣을 경유 버전 목록(`below`·`version`·`url`·`size`·`sha256`). 지금은 `[]` |
 | `assets/` | 아이콘 원본: 앱 아이콘(`icon.svg`), 선 아이콘(`icon-line.svg`, 사이드바 버튼과 트레이 모양) |
 | `tools/icon-gen/` | `icon.svg`에서 `packaging/windows/app.ico`, `packaging/macos/AppIcon.icns`, `assets/icon-256.png`을, `dmg-background.svg`에서 dmg 창 배경(`packaging/macos/dmg-background*.png`)을 만드는 도구 |
 | `ad-units/` | 빈 광고를 줄 하단 배너의 광고 자리 ID(플랫폼별). 앱에 들어가고 업데이트 정보에도 서명해 실음 |
@@ -53,6 +54,7 @@ Rust 하나로 두 플랫폼을 만듭니다.
 | 트레이 / 메뉴 막대 아이콘 | ✅ | ✅ | |
 | hosts가 풀리면 알림으로 다시 비우기 | ✅ | ✅ | 10분마다 확인. 알림이나 [다시 비우기]를 누르면 관리자 권한을 묻고 다시 씀. 권한을 거절하면 "광고 칸 비우기 실패" |
 | 업데이트 확인·설치 | ✅ | ✅ | |
+| 경유 피드(`next-*.json`) | ⏳ | ⏳ | 2.7.1. 앱이 `next-*.json`만 읽고 `below` 경유 규칙을 따름. 실기 확인 뒤 ✅ |
 | 새 버전을 알림 버튼으로 묻기 | ✅ | ✅ | 알림이나 [업데이트]를 누르면 바로 설치 |
 | 설치·업데이트 후 TalkNap 다시 실행 | ✅ | ✅ | |
 | 이름이 바뀐 앱(TalkNap)으로 업데이트 | ✅ | ✅ | 2.6.0 앱이 새 피드를 읽고 `TalkNap.exe`·`TalkNap.dmg`를 받음(릴리스 CI가 2.6.0 앱의 `--verify-update`로 증명). Windows(2.7.0, 실기 확인 전): 새 이름으로 설치하며 옛 설치를 옮기고 지움. macOS: dmg의 `TalkNap.app`을 새 번들 ID·새 인증서로 확인하고 `KakaoAdHide.app` 자리를 바꿈 |
@@ -134,9 +136,11 @@ tools/new-macos-signing-cert.sh --set-secret
    git switch main; git pull; git tag -a v2.1.0 -m v2.1.0; git push origin v2.1.0
    ```
 4. GitHub Actions가 두 플랫폼 빌드 → 업데이트 정보 서명 → 각 플랫폼 앱으로 서명 검증 → **초안(draft) 릴리스** 생성까지 합니다.
-   올라가는 파일: `TalkNap.exe`, `feed-windows.json`, `update-windows.json`, `latest-windows.json`, `TalkNap.dmg`, `feed-macos.json`, `update-macos.json`, `latest-macos.json`, `SHA256SUMS.txt`
-   - `update-*.json`(2.5.2가 읽음)과 `latest-*.json`(2.5.1 이하가 읽음)은 브릿지 파일로, `packaging/bridge/`의 파일을 그대로 올립니다([update-feed.md](update-feed.md#브릿지-버전-252)). 옛 이름 사본(`KakaoAdHide-*.exe` 등)은 올리지 않습니다.
-   - CI는 실제 v2.6.0 릴리스의 `KakaoAdHide-windows.exe`, `KakaoAdHide-macos.dmg`를 내려받아 `--verify-update`로 새 피드와 새 파일을 확인합니다. 이 확인이 실패하면 설치된 2.6.0이 이 릴리스를 받지 못한다는 뜻이니 공개하지 않습니다.
+   올라가는 파일: `TalkNap.exe`, `next-windows.json`, `feed-windows.json`, `update-windows.json`, `latest-windows.json`, `TalkNap.dmg`, `next-macos.json`, `feed-macos.json`, `update-macos.json`, `latest-macos.json`, `SHA256SUMS.txt`
+   - `next-*.json`(2.7.1부터 앱이 읽음)만 릴리스마다 새로 서명합니다([update-feed.md](update-feed.md)).
+   - `feed-*.json`(2.6.0~2.7.0이 읽음), `update-*.json`(2.5.2가 읽음), `latest-*.json`(2.5.1 이하가 읽음)은 브릿지 파일로, `packaging/bridge/`의 파일을 해시(`SHA256SUMS`)만 확인하고 그대로 올립니다([update-feed.md](update-feed.md#브릿지-버전-252)). `feed-*.json`은 브릿지 릴리스(`next-*.json`을 읽는 첫 공개 릴리스, 계획은 2.7.1)에서만 CI가 새로 만듭니다. 옛 이름 사본(`KakaoAdHide-*.exe` 등)은 올리지 않습니다.
+   - CI는 출발점마다 실제 설치된 버전의 exe·앱을 내려받아 `--verify-update`로 새 피드와 새 파일을 확인합니다(브릿지 릴리스는 v2.6.0과 v2.7.0이 `feed-*.json`으로, 그 뒤는 브릿지 버전과 `via` 경유 버전이 `next-*.json`으로). 이 확인이 실패하면 설치된 버전이 이 릴리스를 받지 못한다는 뜻이니 공개하지 않습니다.
+   - 브릿지 릴리스를 공개한 뒤에는 그 릴리스의 `feed-windows.json`·`feed-macos.json`을 `packaging/bridge/`에 커밋하고 `SHA256SUMS`에 줄을 더합니다(PR, [README](../packaging/bridge/README.md)). 이 커밋 전에는 다음 릴리스를 내지 않습니다. 공개된 릴리스에 `next-*.json`이 있는데 `feed-*.json`이 커밋돼 있지 않으면 CI가 멈춥니다.
 5. 초안을 확인하고, 사용자 확인을 받은 뒤 릴리스 노트를 쓰고 **Publish release**를 누르면, 그때부터 사용자에게 업데이트 알림이 갑니다.
 6. 소개 페이지(`site/`)는 `main`이 바뀔 때 바로 배포되고, README는 저장소 첫 화면에 바로 보입니다. 아직 내지 않은 릴리스 파일이나 기능을 안내하는 변경(내려받기 파일 이름, 새 기능 설명 등)은 릴리스를 공개한 다음에 합칩니다.
 
