@@ -158,7 +158,7 @@ macOS는 여기에 더해 dmg 안의 앱을 확인합니다.
 
 ## 릴리스 워크플로의 확인
 
-- 고정된 브릿지 파일(`latest-*`, `update-*`)은 복사하기 전에 `packaging/bridge/SHA256SUMS`의 해시와 같은지만 확인합니다. 바이트가 하나라도 다르면 멈춥니다.
+- 고정된 브릿지 파일(`packaging/bridge/*.json`의 `latest-*`, `update-*`, 커밋된 뒤의 `feed-*`)은 복사하기 전에 `packaging/bridge/SHA256SUMS`의 해시와 같은지만 확인합니다. 바이트가 하나라도 다르면 멈춥니다.
 - 이번 릴리스 패키지로 `feed-sign next`·`units`가 `next-*.json`을 만들고, 서명한 뒤 `src/keys.rs`의 키로 다시 확인합니다.
 - Windows: 만든 exe가 `--verify-feed next-windows.json TalkNap.exe`로 직접 확인 (exe에 들어간 버전과 기본 항목의 버전이 같은지도 확인)
 - macOS: dmg에서 꺼낸 앱이 `--verify-feed next-macos.json TalkNap.dmg`로 직접 확인 (위 1~8을 사용자와 같은 코드로 실행)

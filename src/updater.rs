@@ -133,7 +133,7 @@ fn verify_with(next_path: &str, package: &str, exact: bool) -> i32 {
     let Ok(data) = std::fs::read(next_path) else { return 1 };
     let next = match Next::parse_verified(&data, platform::NAME, crate::keys::PUBLIC_KEYS) {
         Ok(n) => n,
-        Err(VerifyError::BadFeed) => return 1,
+        Err(VerifyError::BadFeed) => { eprintln!("not readable: bad feed format or wrong platform"); return 1 }
         Err(e) => { eprintln!("not verified: {e}"); return 3; }
     };
     let r = match verify_rule(&next, VERSION, exact) { Ok(r) => r, Err(code) => return code };

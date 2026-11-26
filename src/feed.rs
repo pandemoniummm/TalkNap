@@ -37,7 +37,6 @@ pub enum VerifyError {
     SizeMismatch,
     HashMismatch,
     BadSignature,
-    NoKeys,
     BadPackage(String),
 }
 
@@ -50,7 +49,6 @@ impl fmt::Display for VerifyError {
             VerifyError::SizeMismatch => write!(f, "파일 크기가 맞지 않습니다."),
             VerifyError::HashMismatch => write!(f, "SHA-256이 맞지 않습니다."),
             VerifyError::BadSignature => write!(f, "서명이 맞지 않습니다."),
-            VerifyError::NoKeys => write!(f, "공개키가 없습니다."),
             VerifyError::BadPackage(why) => write!(f, "설치 파일을 확인하지 못했습니다: {why}"),
         }
     }
@@ -291,14 +289,10 @@ mod tests {
         assert_eq!(r.check_url(), Err(VerifyError::OutsideRepository));
         assert_eq!(ASSET_PREFIX, "https://github.com/pandemoniummm/TalkNap/releases/download/");
         assert_eq!(ASSET_PREFIXES, [ASSET_PREFIX, OLD_ASSET_PREFIX]);
-        assert_eq!(units_message("macos", &["DAN-a".into()]), b"TalkNap-units
-macos
-DAN-a".to_vec());
+        assert_eq!(units_message("macos", &["DAN-a".into()]), b"TalkNap-units\nmacos\nDAN-a".to_vec());
         let (k, public) = test_key();
         let units = vec!["DAN-a".to_string()];
-        let old = B64.encode(k.sign(b"KakaoAdHide-units
-windows
-DAN-a").as_ref());
+        let old = B64.encode(k.sign(b"KakaoAdHide-units\nwindows\nDAN-a").as_ref());
         assert!(!units_signature_valid("windows", &units, &old, &[public.as_str()]));
         assert!(unit_ok("DAN-FTsOAPU4yZ6oHLGy") && !unit_ok("DAN-") && !unit_ok("DAN-a b") && !unit_ok("x-1"));
     }

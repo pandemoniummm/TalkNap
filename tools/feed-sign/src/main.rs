@@ -149,6 +149,25 @@ fn release_json(r: &Release) -> Value {
     Value::Object(m)
 }
 
+/// Sanity checks on the via entries before signing: each one's version is at least its `below` (else it never
+/// applies) and lower than this release's, and the `below` values strictly ascend in file order.
+fn check_via(via: &[Release], version: &str) -> R {
+    let this = feed::Version::parse(version).ok_or_else(|| format!("bad version: {version}"))?;
+    let mut last: Option<feed::Version> = None;
+    for (i, r) in via.iter().enumerate() {
+        let n = i + 1;
+        let below = r.below.as_deref().and_then(feed::Version::parse).ok_or_else(|| format!("via entry {n}: bad `below`"))?;
+        let v = feed::Version::parse(&r.version).ok_or_else(|| format!("via entry {n}: bad version {}", r.version))?;
+        if v < below { return Err(format!("via entry {n}: version {} is lower than below {}", r.version, below_str(r))); }
+        if v >= this { return Err(format!("via entry {n}: version {} is not lower than this release {version}", r.version)); }
+        if last.as_ref().is_some_and(|l| below <= *l) { return Err(format!("via entry {n}: below {} does not ascend", below_str(r))); }
+        last = Some(below);
+    }
+    Ok(())
+}
+
+fn below_str(r: &Release) -> &str { r.below.as_deref().unwrap_or("") }
+
 #[allow(clippy::too_many_arguments)]
 fn next(package: &Path, version: &str, tag: &str, platform: &str, out: &Path, via: Option<&Path>, key: &Ed25519KeyPair, keys: &[&str]) -> R {
     check_platform(platform)?;
@@ -161,6 +180,7 @@ fn next(package: &Path, version: &str, tag: &str, platform: &str, out: &Path, vi
     if let Some(i) = releases.iter().position(|r| r.below.is_none()) {
         return Err(format!("via entry {} has no `below`", i + 1));
     }
+    check_via(&releases, version)?;
     let (sha, size) = hash_package(package)?;
     releases.push(Release { below: None, version: version.into(), url: format!("{}{tag}/{name}", feed::ASSET_PREFIX), size, sha256: sha });
 
@@ -306,6 +326,29 @@ mod tests {
     }
 
     #[test]
+    fn next_rejects_inconsistent_via_entries() {
+        let (d, package) = dir("viaorder");
+        let (key, public) = test_key();
+        let keys = [public.as_str()];
+        let out = d.join("next.json");
+        let cases = [
+            vec![via_entry(Some("2.7.0"), "2.6.5")],                                  // version below `below`
+            vec![via_entry(Some("2.7.1"), "2.7.1")],                                  // not lower than this release
+            vec![via_entry(Some("2.7.0"), "2.8.0")],                                  // newer than this release
+            vec![via_entry(Some("2.6.0"), "2.6.0"), via_entry(Some("2.6.0"), "2.6.0")], // below not strictly ascending
+            vec![via_entry(Some("2.7.0"), "2.7.0"), via_entry(Some("2.6.0"), "2.6.0")], // descending
+        ];
+        for entries in cases {
+            let via = write_via(&d, entries);
+            assert!(next(&package, "2.7.1", "v2.7.1", "windows", &out, Some(&via), &key, &keys).is_err());
+            assert!(!out.exists());
+        }
+        let ok = write_via(&d, vec![via_entry(Some("2.6.0"), "2.6.0"), via_entry(Some("2.7.0"), "2.7.0")]);
+        next(&package, "2.7.1", "v2.7.1", "windows", &out, Some(&ok), &key, &keys).unwrap();
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
     fn next_rejects_a_bad_via_file() {
         let (d, package) = dir("badvia");
         let (key, public) = test_key();
@@ -373,10 +416,10 @@ mod tests {
         let (d, package) = dir("pick");
         let (key, public) = test_key();
         let keys = [public.as_str()];
-        let via = write_via(&d, vec![via_entry(Some("2.7.0"), "2.6.5")]);
+        let via = write_via(&d, vec![via_entry(Some("2.7.0"), "2.7.0")]);
         let out = d.join("next.json");
         next(&package, "2.7.1", "v2.7.1", "windows", &out, Some(&via), &key, &keys).unwrap();
-        assert_eq!(pick(&out, "windows", "2.6.0", &keys).unwrap(), "2.6.5");
+        assert_eq!(pick(&out, "windows", "2.6.0", &keys).unwrap(), "2.7.0");
         assert_eq!(pick(&out, "windows", "2.7.0", &keys).unwrap(), "2.7.1");
         assert!(pick(&out, "windows", "x", &keys).is_err());
         let n = Next::parse_verified(&std::fs::read(&out).unwrap(), "windows", &keys).unwrap();
