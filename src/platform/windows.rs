@@ -3,6 +3,7 @@
 //!     entry (HKCU\...\Uninstall\TalkNap), settings in HKCU\Software\TalkNap, notifications under the
 //!     AppUserModelID pandemoniummm.TalkNap,
 //!   - mutex Local\TalkNap (one instance), event Local\TalkNap.Quit (asks a running copy to exit),
+//!     event Local\TalkNap.Show (started again: the running copy answers on screen),
 //!   - --run, --uninstall, --update, --quiet, (unchanged since 1.0.0: an old version updates by
 //!     running the new exe with --quiet), --verify-feed and --verify-update (the release workflow's checks of next-*.json),
 //!   - KakaoTalk's own auto start is left as the user set it (see `release_kakao_autostart`).
@@ -37,6 +38,7 @@ pub const OLD_APP: &str = "KakaoAdHide";
 const MUTEX: &str = r"Local\TalkNap";
 const OLD_MUTEX: &str = r"Local\KakaoAdHide";
 const QUIT_EVENT: &str = r"Local\TalkNap.Quit";
+const SHOW_EVENT: &str = r"Local\TalkNap.Show";
 const OLD_QUIT_EVENT: &str = r"Local\KakaoAdHide.Quit";
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const APP_KEY: &str = r"Software\TalkNap";
@@ -267,6 +269,28 @@ pub fn watch_quit_event(on_quit: impl FnOnce() + Send + 'static) {
         unsafe { WaitForSingleObject(ev as HANDLE, INFINITE) };
         on_quit();
     });
+}
+
+/// Calls `on_show` (from a background thread) each time another copy is started while this one runs
+/// (Local\TalkNap.Show, signalled by `signal_running`).
+pub fn watch_show_event(on_show: impl Fn() + Send + 'static) {
+    let name = wide(SHOW_EVENT);
+    let ev = unsafe { CreateEventW(std::ptr::null(), 0, 0, name.as_ptr()) };   // auto-reset: one wake per start
+    if ev.is_null() { return; }
+    let ev = ev as usize;
+    std::thread::spawn(move || loop {
+        if unsafe { WaitForSingleObject(ev as HANDLE, INFINITE) } != WAIT_OBJECT_0 { return; }
+        on_show();
+    });
+}
+
+/// Tells the running copy that the app was started again (it answers on screen). False if none listens.
+pub fn signal_running() -> bool {
+    let name = wide(SHOW_EVENT);
+    let ev = unsafe { OpenEventW(EVENT_MODIFY_STATE, 0, name.as_ptr()) };
+    if ev.is_null() { return false; }
+    unsafe { SetEvent(ev); CloseHandle(ev); }
+    true
 }
 
 /// Asks a running copy to exit and waits until it has (as 1.0.0's installer did): this version's and a
