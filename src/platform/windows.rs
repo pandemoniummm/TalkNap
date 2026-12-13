@@ -73,6 +73,16 @@ pub fn data_dir() -> PathBuf { install_dir() }
 
 // ---------------------------------------------------------------- settings (HKCU\Software\KakaoAdHide, as 1.0.0)
 
+/// For server.log: "Windows <DisplayVersion> build <CurrentBuild>.<UBR>" (ProductName says Windows 10 on Windows 11).
+pub fn os_version() -> String {
+    let Ok(k) = RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE).open_subkey(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion")
+    else { return "Windows".into() };
+    let display: String = k.get_value("DisplayVersion").unwrap_or_default();
+    let build: String = k.get_value("CurrentBuild").unwrap_or_default();
+    let ubr: u32 = k.get_value("UBR").unwrap_or_default();
+    format!("Windows {display} build {build}.{ubr}")
+}
+
 pub fn get(name: &str) -> Option<String> {
     let k = RegKey::predef(HKEY_CURRENT_USER).open_subkey(APP_KEY).ok()?;
     if let Ok(s) = k.get_value::<String, _>(name) { return Some(s); }

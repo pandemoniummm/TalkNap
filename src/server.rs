@@ -131,8 +131,38 @@ pub fn set_log(path: Option<PathBuf>) {
 /// A line in server.log from elsewhere in the app (e.g. why an update didn't verify).
 pub fn note(line: &str) { log(line) }
 
+/// The first line a starting app writes: its version, the OS, and whether the login item started it.
+pub fn start_line(version: &str, os: &str, at_sign_in: bool) -> String {
+    format!("TalkNap {version} started on {os}{}", if at_sign_in { " (at sign-in)" } else { "" })
+}
+
+/// What a panic says, for server.log: thread, place and message.
+fn panic_line(thread: &str, place: &str, message: &str) -> String {
+    format!("panic in thread {thread} at {place}: {message}")
+}
+
+/// Puts panics in server.log too. Release builds abort on panic and the message goes only to stderr, which no one
+/// sees when the app was started from Explorer, Finder or the login item.
+pub fn log_panics() {
+    let default = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let thread = std::thread::current().name().unwrap_or("unnamed").to_string();
+        let place = info.location().map(|l| format!("{}:{}", l.file(), l.line())).unwrap_or_else(|| "?".into());
+        let p = info.payload();
+        let message = p.downcast_ref::<&str>().map(|s| s.to_string())
+            .or_else(|| p.downcast_ref::<String>().cloned()).unwrap_or_else(|| "?".into());
+        // never wait for the log: the panicking thread may be the one holding it
+        if let Ok(guard) = LOG.try_lock() { write_line(&guard, &panic_line(&thread, &place, &message)); }
+        default(info);
+    }));
+}
+
 fn log(line: &str) {
     let Ok(guard) = LOG.lock() else { return };
+    write_line(&guard, line);
+}
+
+fn write_line(guard: &Option<PathBuf>, line: &str) {
     let Some(path) = guard.as_ref() else { return };
     if std::fs::metadata(path).map(|m| m.len() > MAX_LOG).unwrap_or(false) {
         let _ = std::fs::rename(path, path.with_extension("log.old"));
@@ -327,6 +357,13 @@ pub fn respond(method: &str, path: &str, query: &str) -> (&'static str, &'static
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn diagnostic_lines() {
+        assert_eq!(start_line("2.7.1", "Windows 11 26100.1", true), "TalkNap 2.7.1 started on Windows 11 26100.1 (at sign-in)");
+        assert_eq!(start_line("2.7.1", "macOS 15.1", false), "TalkNap 2.7.1 started on macOS 15.1");
+        assert_eq!(panic_line("main", "src/ui.rs:10", "boom"), "panic in thread main at src/ui.rs:10: boom");
+    }
     use std::net::{Ipv4Addr, SocketAddr};
 
     /// The menu token and KakaoTalk state are process-wide: tests that set them take turns.

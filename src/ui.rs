@@ -157,6 +157,7 @@ impl App {
             let agreed = platform::get("Consented").is_some();
             if !agreed && !ask { self.status = Status::NotSetUp; return; }
             if !agreed && !self::ask(&notices::first_setup()) {
+                crate::server::note("setup declined");
                 self.status = Status::NotSetUp;
                 return;
             }
@@ -199,8 +200,10 @@ impl App {
                 error(&notices::setup_failed(&e));
                 return;
             }
+            crate::server::note("setup done");
         }
         self.status = setup::serve();
+        crate::server::note(&format!("status: {:?}", self.status));
         self.port_busy();
     }
 
@@ -220,14 +223,19 @@ impl App {
             if ask(&notices::update_not_possible()) { platform::open_url(&f.page_url()); }
             return false;
         }
+        crate::server::note(&format!("update {}: downloading", f.version));
         match platform::install_update(&f) {
-            Ok(()) => true,
+            Ok(()) => { crate::server::note(&format!("update {}: verified, handing over", f.version)); true }
             Err(updater::InstallError::Verify(e)) => {
                 crate::server::note(&format!("update {} not verified: {e}", f.version));
                 if ask(&notices::update_unverified()) { platform::open_url(&f.page_url()); }
                 false
             }
-            Err(e) => { error(&notices::download_failed(&e.to_string())); false }
+            Err(e) => {
+                crate::server::note(&format!("update {} failed: {e}", f.version));
+                error(&notices::download_failed(&e.to_string()));
+                false
+            }
         }
     }
 
@@ -345,6 +353,11 @@ impl App {
     }
 
     fn update_checked(&mut self, result: Result<Check, CheckError>, interactive: bool) -> bool {
+        crate::server::note(&match &result {
+            Ok(Check::Available(f)) => format!("update check: {} available", f.version),
+            Ok(Check::UpToDate) => "update check: up to date".into(),
+            Err(e) => format!("update check failed: {e:?}"),
+        });
         match result {
             Ok(Check::Available(f)) => {
                 let skipped = updater::skipped().as_deref() == Some(f.version.as_str());
@@ -463,6 +476,9 @@ fn start_timers(proxy: &EventLoopProxy<UserEvent>) {
 }
 
 pub fn run(at_sign_in: bool) -> ! {
+    setup::open_log();
+    crate::server::log_panics();
+    crate::server::note(&crate::server::start_line(VERSION, &platform::os_version(), at_sign_in));
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     #[cfg(target_os = "macos")]
     let mut event_loop = event_loop;
