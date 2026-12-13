@@ -59,8 +59,7 @@ pub fn first_setup() -> Ask {
 pub fn moving() -> Ask {
     #[cfg(not(target_os = "macos"))]
     let body = "KakaoAdHide가 TalkNap으로 이름을 바꿨습니다.\n\
-인증서와 hosts 파일을 새 이름으로 옮깁니다(확인 창 두세 번).\n\
-지금 하려면 확인, 나중에 하려면 취소를 누르세요.";
+인증서와 hosts 파일을 새 이름으로 옮깁니다(확인 창 두세 번).";
     #[cfg(target_os = "macos")]
     let body = "KakaoAdHide가 TalkNap으로 이름을 바꿨습니다.\n\
 인증서와 hosts 파일을 새 이름으로 바꾸고 옛 것을 지웁니다. 확인 창이 두세 번 뜨고, 알림 허용도 다시 묻습니다.";
@@ -168,8 +167,7 @@ mod tests {
         for a in [offer_update("9.9.9"), uninstall(), update_unverified(), update_not_possible(), move_to_applications()] {
             assert!(a.title.chars().count() <= 16 && lines(&a.body) <= 2, "{}", a.title);
         }
-        // Windows shows its buttons as 확인/취소, so the move says which is which on a line of its own.
-        assert!(lines(&moving().body) <= 3);
+        assert!(lines(&moving().body) <= 2);
         for p in [check_failed("x"), check_failed_offline("x"), download_failed("x"), setup_failed("x"), port_busy("x"), failed("x"),
                   uninstall_incomplete("x"), move_failed("x"), login_item_failed("x")] {
             assert!(p.title.chars().count() <= 12 && lines(&p.body) <= 2, "{}", p.title);
@@ -188,7 +186,7 @@ Connection refused");
         let a = moving();
         assert_eq!((a.title.as_str(), a.ok, a.cancel), ("이름 바꾸기", "계속", "나중에"));
         #[cfg(not(target_os = "macos"))]
-        assert_eq!(a.body, "KakaoAdHide가 TalkNap으로 이름을 바꿨습니다.\n인증서와 hosts 파일을 새 이름으로 옮깁니다(확인 창 두세 번).\n지금 하려면 확인, 나중에 하려면 취소를 누르세요.");
+        assert_eq!(a.body, "KakaoAdHide가 TalkNap으로 이름을 바꿨습니다.\n인증서와 hosts 파일을 새 이름으로 옮깁니다(확인 창 두세 번).");
         #[cfg(target_os = "macos")]
         assert_eq!(a.body, "KakaoAdHide가 TalkNap으로 이름을 바꿨습니다.\n인증서와 hosts 파일을 새 이름으로 바꾸고 옛 것을 지웁니다. 확인 창이 두세 번 뜨고, 알림 허용도 다시 묻습니다.");
         let n = moving_postponed();

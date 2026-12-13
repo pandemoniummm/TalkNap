@@ -23,6 +23,17 @@ fn main() {
         res.set("FileVersion", &version);
         res.set("LegalCopyright", "Copyright (c) 2026 pandemoniummm, MIT License");
         if std::path::Path::new("packaging/windows/app.ico").exists() { res.set_icon("packaging/windows/app.ico"); }
+        // ComCtl32 v6: rfd's task dialogs (named buttons) need it; without it they fail and read as 취소.
+        res.set_manifest(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <dependency>
+    <dependentAssembly>
+      <assemblyIdentity type="win32" name="Microsoft.Windows.Common-Controls" version="6.0.0.0"
+        processorArchitecture="*" publicKeyToken="6595b64144ccf1df" language="*"/>
+    </dependentAssembly>
+  </dependency>
+</assembly>
+"#);
         res.compile().expect("Windows resources");
     }
 }
