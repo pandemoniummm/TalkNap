@@ -1,17 +1,18 @@
 //! Update check and download (the install step is per platform).
 //!
-//! A minute after start and then once a day the latest release's feed-<platform>.json is read. Nothing is
-//! downloaded until the user picks the update. Then the package is downloaded, checked against the signed feed
-//! (feed.rs) and installed by the platform: Windows runs the new exe, which installs itself like KakaoAdHide
-//! 1.0.0's did; macOS also checks the app's code signature and swaps the bundle (platform::install_update).
+//! A minute after start and then once a day the latest release's next-<platform>.json is read (signature checked
+//! first, feed.rs) and the entry this version should take is picked. Nothing is downloaded until the user picks
+//! the update. Then the package is downloaded, checked against that entry (feed.rs) and installed by the
+//! platform: Windows runs the new exe, which installs itself like KakaoAdHide 1.0.0's did; macOS also checks the
+//! app's code signature and swaps the bundle (platform::install_update).
 //! Requests carry only "User-Agent: TalkNap/<version>".
 //!
-//! The feed may also carry the bottom banner's ad placement ids, signed on their own; verified ones are kept in
+//! The file may also carry the bottom banner's ad placement ids, signed on their own; verified ones are kept in
 //! the BannerUnits setting (banner::is_bottom_banner).
 //!
 //! Settings: UpdateCheck ("0" turns the check off), SkippedVersion, NotifiedVersion, LastVersion, BannerUnits.
 
-use crate::feed::{self, Feed, Version, VerifyError};
+use crate::feed::{self, Next, Release, Version, VerifyError};
 use crate::{platform, VERSION};
 use std::fmt;
 use std::io::Read;
@@ -55,7 +56,7 @@ fn get_limited(url: &str, limit: u64) -> Result<Vec<u8>, String> {
     Ok(data)
 }
 
-pub enum Check { UpToDate, Available(Feed) }
+pub enum Check { UpToDate, Available(Release) }
 
 /// Why the check failed: the update information couldn't be fetched, or what came isn't valid (already worded
 /// for the user).
@@ -72,19 +73,18 @@ impl CheckError {
 }
 
 pub fn check() -> Result<Check, CheckError> {
-    let data = get_limited(&feed::feed_url(platform::NAME), MAX_FEED).map_err(CheckError::Network)?;
-    let f = Feed::parse(&data).map_err(|e| CheckError::Feed(e.to_string()))?;
-    if let Some(units) = feed::verified_units(&f, platform::NAME, crate::keys::PUBLIC_KEYS) {
+    let data = get_limited(&feed::next_url(platform::NAME), MAX_FEED).map_err(CheckError::Network)?;
+    let next = Next::parse_verified(&data, platform::NAME, crate::keys::PUBLIC_KEYS).map_err(|e| CheckError::Feed(e.to_string()))?;
+    if let Some(units) = next.verified_units(crate::keys::PUBLIC_KEYS) {
         platform::set(crate::banner::FEED_UNITS, Some(&units.join(",")));
     }
-    let newer = match (Version::parse(&f.version), Version::parse(VERSION)) { (Some(a), Some(b)) => a > b, _ => false };
-    Ok(if newer { Check::Available(f) } else { Check::UpToDate })
+    Ok(match next.pick(VERSION) { Some(r) => Check::Available(r.clone()), None => Check::UpToDate })
 }
 
-/// Downloads the feed's package to `dest` (size-limited, link checked first).
-pub fn download(f: &Feed, dest: &Path) -> Result<(), InstallError> {
-    f.check_url().map_err(InstallError::Verify)?;
-    let data = get_limited(&f.url, MAX_PACKAGE).map_err(InstallError::Network)?;
+/// Downloads the release's package to `dest` (size-limited, link checked first).
+pub fn download(r: &Release, dest: &Path) -> Result<(), InstallError> {
+    r.check_url().map_err(InstallError::Verify)?;
+    let data = get_limited(&r.url, MAX_PACKAGE).map_err(InstallError::Network)?;
     std::fs::write(dest, data).map_err(|e| InstallError::Io(e.to_string()))
 }
 
@@ -106,33 +106,43 @@ fn upgraded_from(last: &str) -> bool {
     matches!((Version::parse(last), Version::parse(VERSION)), (Some(a), Some(b)) if a < b)
 }
 
-/// KakaoAdHide --verify-feed <feed.json> <package> : for the release workflow. The app being released checks its
-/// own feed and package, so this also proves the feed's version is the version built into it.
+/// TalkNap --verify-feed <next-*.json> <package> : for the release workflow. The app being released checks its
+/// own next file and package: the default (last) entry must be this very version, so the file points at the
+/// release it ships with, and that entry's package must match.
 /// Exit codes: 0 ok, 3 not verified, 4 version mismatch, 1 other error.
-pub fn verify_command(feed_path: &str, package: &str) -> i32 { verify_with(feed_path, package, true) }
+pub fn verify_command(next_path: &str, package: &str) -> i32 { verify_with(next_path, package, true) }
 
-/// KakaoAdHide --verify-update <feed.json> <package> : the same checks, made by an installed (older) app on a
-/// newer release, so the feed's version only has to be this version or newer.
+/// TalkNap --verify-update <next-*.json> <package> : the same checks, made by an installed (older) app on a newer
+/// release: the entry this version would take must be this version or newer.
 /// Exit codes: 0 ok, 3 not verified, 4 version older (or unreadable), 1 other error.
-pub fn verify_update_command(feed_path: &str, package: &str) -> i32 { verify_with(feed_path, package, false) }
+pub fn verify_update_command(next_path: &str, package: &str) -> i32 { verify_with(next_path, package, false) }
 
-/// The feed's version against this app's: equal when `exact`, else equal or newer (both strictly parsed).
-fn version_ok(feed: &str, mine: &str, exact: bool) -> bool {
-    if exact { return feed == mine; }
-    matches!((Version::parse(feed), Version::parse(mine)), (Some(a), Some(b)) if a >= b)
+/// The entry to check: when `exact`, the default entry, which must be `mine`; else the one `mine` would take,
+/// which must be `mine` or newer (both strictly parsed). `Err` is the exit code.
+fn verify_rule<'a>(next: &'a Next, mine: &str, exact: bool) -> Result<&'a Release, i32> {
+    if exact {
+        let r = next.default_release();
+        return if r.version == mine { Ok(r) } else { Err(4) };
+    }
+    let current = Version::parse(mine).ok_or(4)?;
+    let r = next.choose(&current);
+    match Version::parse(&r.version) { Some(v) if v >= current => Ok(r), _ => Err(4) }
 }
 
-fn verify_with(feed_path: &str, package: &str, exact: bool) -> i32 {
-    let Ok(data) = std::fs::read(feed_path) else { return 1 };
-    let Ok(f) = Feed::parse(&data) else { return 1 };
-    if !version_ok(&f.version, VERSION, exact) { return 4; }
+fn verify_with(next_path: &str, package: &str, exact: bool) -> i32 {
+    let Ok(data) = std::fs::read(next_path) else { return 1 };
+    let next = match Next::parse_verified(&data, platform::NAME, crate::keys::PUBLIC_KEYS) {
+        Ok(n) => n,
+        Err(VerifyError::BadFeed) => { eprintln!("not readable: bad feed format or wrong platform"); return 1 }
+        Err(e) => { eprintln!("not verified: {e}"); return 3; }
+    };
+    let r = match verify_rule(&next, VERSION, exact) { Ok(r) => r, Err(code) => return code };
     // a list that's there must verify too (an unsigned or mis-signed one would just be ignored by the app)
-    if (!f.units.is_empty() || f.units_signature.is_some())
-        && feed::verified_units(&f, platform::NAME, crate::keys::PUBLIC_KEYS).is_none() {
+    if next.has_units() && next.verified_units(crate::keys::PUBLIC_KEYS).is_none() {
         eprintln!("not verified: ad placement ids (units)");
         return 3;
     }
-    match platform::verify_package(&f, Path::new(package)) {
+    match platform::verify_package(r, Path::new(package)) {
         Ok(()) => 0,
         Err(e) => { eprintln!("not verified: {e}"); 3 }
     }
@@ -150,15 +160,25 @@ mod tests {
         assert!(!upgraded_from("not a version"));
     }
 
+    fn rel(below: Option<&str>, version: &str) -> Release {
+        Release { below: below.map(String::from), version: version.into(), url: String::new(), size: 1, sha256: String::new() }
+    }
+
     #[test]
-    fn feed_version_rule() {
-        assert!(version_ok("2.6.0", "2.6.0", true));
-        assert!(!version_ok("2.6.1", "2.6.0", true));
-        assert!(version_ok("2.6.0", "2.6.0", false));
-        assert!(version_ok("2.6.1", "2.6.0", false));
-        assert!(version_ok("3.0.0", "2.6.0", false));
-        assert!(!version_ok("2.5.9", "2.6.0", false));
-        assert!(!version_ok("2.7.0-beta", "2.6.0", false));
-        assert!(!version_ok("", "2.6.0", false));
+    fn verify_feed_needs_this_version() {
+        let n = Next::for_test("windows", vec![rel(Some("2.7.0"), "2.7.0"), rel(None, "2.6.0")]);
+        assert_eq!(verify_rule(&n, "2.6.0", true).map(|r| r.version.as_str()), Ok("2.6.0"));
+        assert_eq!(verify_rule(&n, "2.6.1", true).err(), Some(4));   // default is not this version
+        assert_eq!(verify_rule(&n, "2.5.0", true).err(), Some(4));
+    }
+
+    #[test]
+    fn verify_update_uses_the_via_entry() {
+        let n = Next::for_test("windows", vec![rel(Some("3.2.0"), "3.2.0"), rel(None, "3.5.0")]);
+        assert_eq!(verify_rule(&n, "2.7.1", false).map(|r| r.version.as_str()), Ok("3.2.0"));
+        assert_eq!(verify_rule(&n, "3.2.0", false).map(|r| r.version.as_str()), Ok("3.5.0"));
+        assert_eq!(verify_rule(&n, "3.5.0", false).map(|r| r.version.as_str()), Ok("3.5.0"));
+        assert_eq!(verify_rule(&n, "4.0.0", false).err(), Some(4));   // the entry is older than this app
+        assert_eq!(verify_rule(&n, "x", false).err(), Some(4));
     }
 }

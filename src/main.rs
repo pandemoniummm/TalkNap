@@ -6,8 +6,8 @@
 //   KakaoAdHide --uninstall     remove everything (Windows; on macOS use the menu)
 //   KakaoAdHide --update        check for an update now and install it after verifying it
 //   --quiet                     no message boxes (install / uninstall)
-//   KakaoAdHide --verify-feed <feed-*.json> <package>     used by the release workflow (feed version = this one)
-//   KakaoAdHide --verify-update <feed-*.json> <package>   the same checks for a release this version or newer
+//   KakaoAdHide --verify-feed <next-*.json> <package>     used by the release workflow (default entry = this version)
+//   KakaoAdHide --verify-update <next-*.json> <package>   the same checks on the entry this version would take (this version or newer)
 //   KakaoAdHide --version
 #![cfg_attr(windows, windows_subsystem = "windows")]
 

@@ -32,14 +32,15 @@ TalkNap(예전 이름 KakaoAdHide): 카카오톡 PC(Windows, macOS) 광고 칸�
 
 설치된 옛 버전이 계속 업데이트를 받을 수 있어야 합니다. 다음은 바꾸지 않습니다.
 
-- 업데이트 피드 이름 `feed-windows.json`, `feed-macos.json`(2.6.0부터). 브릿지 파일 `update-*.json`(2.5.2가 읽음)과 `latest-*.json`(2.5.1 이하가 읽음)은 각각 2.6.0·2.5.2 릴리스의 것으로 고정해 릴리스마다 그대로 올립니다(`packaging/bridge/`, [update-*.json](docs/update-feed.md#브릿지-버전-260), [latest-*.json](docs/update-feed.md#브릿지-버전-252))
+- 업데이트 피드 이름 `next-windows.json`, `next-macos.json`(2.7.1부터). 브릿지 파일 `feed-*.json`(2.6.0~2.7.0이 읽음, 2.7.1 릴리스의 것), `update-*.json`(2.5.2가 읽음), `latest-*.json`(2.5.1 이하가 읽음)은 각각 2.7.1·2.6.0·2.5.2 릴리스의 것으로 고정해 릴리스마다 그대로 올립니다. 여섯 파일은 `packaging/bridge/SHA256SUMS`의 해시로 고정하고 다시 서명하지 않습니다(`packaging/bridge/`, [feed-*.json](docs/update-feed.md#브릿지-버전-271), [update-*.json](docs/update-feed.md#브릿지-버전-260), [latest-*.json](docs/update-feed.md#브릿지-버전-252))
 - 업데이트 서명: `src/keys.rs`의 Ed25519 공개키(2.5.1부터)
-- 서명 문구: 앱은 `TalkNap\n…`, `TalkNap-units\n…`(2.6.0부터). 옛 문구 `KakaoAdHide\n…`, `KakaoAdHide-units\n…`는 `update-*.json` 브릿지용으로 `tools/feed-sign`의 `--legacy`에만 남깁니다.
+- 서명 문구: 앱은 `TalkNap-next\n…`(2.7.1부터, `next-*.json`), `TalkNap-units\n…`(2.6.0부터, 광고 자리 목록). `TalkNap\n…`(`feed-*.json`)는 `tools/feed-sign`의 `bridge` 명령(브릿지 릴리스와 `packaging/bridge/README.md`의 비상 절차)에만 있고 앱에는 없습니다. 옛 문구 `KakaoAdHide\n…`, `KakaoAdHide-units\n…`는 고정된 브릿지 파일 안에만 남습니다.
+- `next-*.json`의 모양 규칙은 2.7.1이 검사하므로 바꾸지 않습니다. 하나라도 어긴 항목이 있으면 2.7.1은 파일 전체를 거부하고, 경유 규칙으로도 고칠 수 없습니다. 규칙: 버전은 숫자 2~4마디, 항목 1~16개, 기본 항목(`below` 없음)이 맨 끝에 정확히 하나, size > 0, sha256은 16진수 64자, 값에 탭·줄바꿈 없음(자세한 목록은 [docs/update-feed.md](docs/update-feed.md))
 - 내려받기 주소 앞부분 `ASSET_PREFIXES`(새 TalkNap 저장소 주소와 옛 KakaoAdHide 주소, 둘 다 받음)
 - Windows(2.7.0부터): `%LOCALAPPDATA%\TalkNap\TalkNap.exe`, 시작 프로그램 `TalkNap.lnk`, `HKCU\Software\TalkNap`, `…\Uninstall\TalkNap`, AppUserModelID `pandemoniummm.TalkNap`, 뮤텍스 `Local\TalkNap`, 종료 이벤트 `Local\TalkNap.Quit`
 - 명령줄 옵션 `--run`, `--uninstall`, `--update`, `--quiet`
 - macOS(2.7.0부터): `TalkNap.app`, 번들 ID `io.github.pandemoniummm.TalkNap`, 코드 서명 인증서 "TalkNap Code Signing"(`SIGNING_CERT_SHA1`, 맥의 `~/.keys/talknap-macos-signing.*`). 이 셋의 짝인 `TalkNap.app`만 업데이트로 받습니다. **인증서를 바꾸면 설치된 앱이 업데이트를 거부합니다.**
-- macOS 서명을 나중에 바꾸면(예: Developer ID) 설치된 앱이 업데이트를 받지 못합니다. 설치된 앱은 늘 최신 `feed-*.json`을 읽으므로, 새 피드 이름으로 브릿지 버전을 하나 더 만들어야 합니다.
+- macOS 서명을 나중에 바꾸면(예: Developer ID) 설치된 앱이 업데이트를 받지 못합니다. 설치된 앱은 늘 최신 `next-*.json`을 읽으므로, 두 서명을 모두 받아들이는 버전을 `via` 경유 버전으로 먼저 거쳐 가게 해야 합니다.
 - 저장소 이름은 `TalkNap`입니다. `KakaoAdHide`라는 저장소를 다시 만들지 않습니다. 2.6.0은 옛 주소가 새 저장소로 리디렉트돼서 업데이트를 받는데, 같은 이름의 새 저장소가 생기면 그 리디렉트가 끊깁니다.
 
 ## 옮기기용으로 남겨 둔 옛 이름 (정리 버전 전까지 지우지 않음)
@@ -53,7 +54,7 @@ TalkNap(예전 이름 KakaoAdHide): 카카오톡 PC(Windows, macOS) 광고 칸�
 - 광고 페이지 경로 `/kakaoadhide/menu`, `/kakaoadhide/state`(서버가 계속 받음. 광고 페이지를 이미 받아 둔 카카오톡이 옛 경로로 요청함)
 - `OLD_ASSET_PREFIX`(옛 저장소 주소의 내려받기 접두사)
 - macOS 옛 인증서 "KakaoAdHide Code Signing"(`tools/new-macos-signing-cert.sh --name KakaoAdHide`, 시크릿 `MACOS_SIGNING_P12`·`MACOS_SIGNING_PASSWORD`): 2.7.0을 내고 확인하기 전까지 2.6.x 패치를 낼 때만 필요합니다.
-- 브릿지 파일과 고정된 v2.5.2·v2.6.0 릴리스(옛 이름 `KakaoAdHide-windows.exe`·`KakaoAdHide-macos.dmg` 등)는 그대로 둡니다. 릴리스 CI가 이 파일로 브릿지 서명을 다시 확인하고, 실제 2.6.0 앱으로 새 피드를 확인합니다.
+- 브릿지 파일과 고정된 v2.5.2·v2.6.0 릴리스(옛 이름 `KakaoAdHide-windows.exe`·`KakaoAdHide-macos.dmg` 등)는 그대로 둡니다. 릴리스 CI는 브릿지 파일을 해시(`packaging/bridge/SHA256SUMS`)로만 확인하고, 아래 릴리스를 내려받아 쓰므로 지우지 않습니다: v2.5.2, v2.6.0, v2.7.0, 브릿지 릴리스(2.7.1), 모든 경유 릴리스(`packaging/via-*.json`의 버전).
 
 ## 릴리스 방식
 
@@ -62,7 +63,7 @@ TalkNap(예전 이름 KakaoAdHide): 카카오톡 PC(Windows, macOS) 광고 칸�
 - 순서: 버전 올리기(`chore: 2.7.1` 브랜치 → PR → 합침) → 합친 `main` 커밋에 태그를 달아 푸시 → CI가 초안(draft)까지 만듦 → 초안 확인 → 사용자 확인을 받고 공개(위 규칙).
 - 예외: 소개 페이지(`site/`)는 `main`이 바뀔 때 바로 배포되고, README는 저장소 첫 화면에 바로 보입니다. 아직 내지 않은 릴리스 파일이나 기능을 안내하는 변경은 공개한 뒤에 합칩니다.
 - 이미 낸 버전에 급한 패치가 필요한데 `main`에 아직 내지 않을 변경이 있으면, 그 버전 태그에서 `release/<버전>.x` 브랜치를 따서 고치고 거기에 태그를 답니다.
-- 릴리스 CI는 실제 2.6.0 exe·앱의 `--verify-update`로 새 피드와 파일을 확인합니다(설치된 2.6.0이 이 릴리스를 받는다는 증거).
+- 릴리스 CI는 브릿지 릴리스에서 실제 v2.6.0·v2.7.0 exe·앱의 `--verify-update feed-*.json`으로 확인합니다. 그 뒤로는 브릿지 버전(고정된 `feed-*.json`의 버전)과 `packaging/via-*.json`의 경유 버전마다 그 exe·앱이 `feed-sign pick`이 고른 패키지를 `--verify-update next-*.json`으로 확인합니다(설치된 그 버전이 이 릴리스를 받는다는 증거).
 
 ## 확인 방법
 

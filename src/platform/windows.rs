@@ -3,8 +3,8 @@
 //!     entry (HKCU\...\Uninstall\TalkNap), settings in HKCU\Software\TalkNap, notifications under the
 //!     AppUserModelID pandemoniummm.TalkNap,
 //!   - mutex Local\TalkNap (one instance), event Local\TalkNap.Quit (asks a running copy to exit),
-//!   - --run, --uninstall, --update, --quiet, --verify-feed (unchanged since 1.0.0: an old version updates by
-//!     running the new exe with --quiet),
+//!   - --run, --uninstall, --update, --quiet, (unchanged since 1.0.0: an old version updates by
+//!     running the new exe with --quiet), --verify-feed and --verify-update (the release workflow's checks of next-*.json),
 //!   - KakaoTalk's own auto start is left as the user set it (see `release_kakao_autostart`).
 //!
 //! 1.0.0 to 2.6.0 installed the same things under the name KakaoAdHide (%LOCALAPPDATA%\KakaoAdHide\KakaoAdHide.exe,
@@ -16,8 +16,8 @@
 //! or `--hosts-remove`) and the certificate in the user's trusted roots (Windows shows a confirmation).
 
 use crate::certs::Paths;
-use crate::feed::{self, Feed, VerifyError};
-use crate::{hosts, keys, setup, VERSION};
+use crate::feed::{self, Release, VerifyError};
+use crate::{hosts, setup, VERSION};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -683,13 +683,13 @@ pub fn can_update_in_place() -> bool { true }
 
 /// Downloads and verifies the new exe, then runs it with --quiet: it installs itself over this copy (stopping
 /// this one through the quit event) and starts. The caller quits on Ok.
-pub fn install_update(f: &Feed) -> Result<(), crate::updater::InstallError> {
+pub fn install_update(r: &Release) -> Result<(), crate::updater::InstallError> {
     use crate::updater::InstallError;
     let dir = update_temp_dir();
     std::fs::create_dir_all(&dir).map_err(|e| InstallError::Io(e.to_string()))?;
     let exe = dir.join(format!("{APP}.exe"));
-    crate::updater::download(f, &exe)?;
-    feed::verify_file(f, &exe, keys::PUBLIC_KEYS).map_err(InstallError::Verify)?;
+    crate::updater::download(r, &exe)?;
+    feed::verify_release_file(r, &exe).map_err(InstallError::Verify)?;
     Command::new(&exe).arg("--quiet").current_dir(&dir).spawn().map_err(|e| InstallError::Io(e.to_string()))?;
     Ok(())
 }
@@ -706,8 +706,9 @@ pub fn cleanup_update_temp() {
     });
 }
 
-pub fn verify_package(f: &Feed, exe: &Path) -> Result<(), VerifyError> {
-    feed::verify_file(f, exe, keys::PUBLIC_KEYS)
+pub fn verify_package(r: &Release, exe: &Path) -> Result<(), VerifyError> {
+    r.check_url()?;
+    feed::verify_release_file(r, exe)
 }
 
 #[cfg(test)]

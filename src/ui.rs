@@ -1,6 +1,6 @@
 //! The tray (Windows) / menu bar (macOS) app: first-time setup with consent, the local ad server, update checks.
 
-use crate::feed::Feed;
+use crate::feed::Release;
 use crate::notices::{self, Ask, Notice, Problem};
 use crate::setup::{self, Status};
 use crate::updater::{self, Check, CheckError};
@@ -78,7 +78,7 @@ struct Items {
 
 struct App {
     status: Status,
-    pending: Option<Feed>,
+    pending: Option<Release>,
     tray: Option<TrayIcon>,
     items: Option<Items>,
     proxy: EventLoopProxy<UserEvent>,
@@ -212,7 +212,7 @@ impl App {
         std::thread::spawn(move || { let _ = proxy.send_event(UserEvent::UpdateChecked(updater::check(), interactive)); });
     }
 
-    fn install(&mut self, f: Feed) -> bool {
+    fn install(&mut self, f: Release) -> bool {
         if !platform::can_update_in_place() {
             if ask(&notices::update_not_possible()) { platform::open_url(&f.page_url()); }
             return false;
@@ -228,7 +228,7 @@ impl App {
         }
     }
 
-    fn offer(&mut self, f: Feed) -> bool {
+    fn offer(&mut self, f: Release) -> bool {
         if ask(&notices::offer_update(&f.version)) { return self.install(f); }
         false
     }

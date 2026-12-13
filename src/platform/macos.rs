@@ -6,8 +6,8 @@
 //! moves the rest over at each start. The OLD_* names are kept only to find and remove what the old app left.
 
 use crate::certs::Paths;
-use crate::feed::{self, Feed, VerifyError};
-use crate::{hosts, keys, setup};
+use crate::feed::{self, Release, VerifyError};
+use crate::{hosts, setup};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -525,16 +525,16 @@ fi
 
 /// Downloads, verifies and hands over to a script that swaps the app once this process has exited (restoring
 /// the old one if the swap fails) and opens it. The caller quits on Ok.
-pub fn install_update(feed: &Feed) -> Result<(), crate::updater::InstallError> {
+pub fn install_update(r: &Release) -> Result<(), crate::updater::InstallError> {
     use crate::updater::InstallError;
     let app = bundle_path().filter(|_| can_update_in_place()).ok_or(InstallError::NotInApplications)?;
     let work = std::env::temp_dir().join(format!("TalkNap-update-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&work);
     std::fs::create_dir_all(&work).map_err(|e| InstallError::Io(e.to_string()))?;
     let dmg = work.join(UPDATE_ASSET);
-    crate::updater::download(feed, &dmg)?;
-    feed::verify_file(feed, &dmg, keys::PUBLIC_KEYS).map_err(InstallError::Verify)?;
-    hand_over(&dmg, &work, &feed.version, &app, std::process::id(), REPLACE_SCRIPT)
+    crate::updater::download(r, &dmg)?;
+    feed::verify_release_file(r, &dmg).map_err(InstallError::Verify)?;
+    hand_over(&dmg, &work, &r.version, &app, std::process::id(), REPLACE_SCRIPT)
 }
 
 /// The part of install_update after the download and feed check: checks the app in the disk image
@@ -552,14 +552,14 @@ fn hand_over(dmg: &Path, work: &Path, version: &str, app: &Path, wait_pid: u32, 
     Ok(())
 }
 
-/// For the release workflow: the feed and disk image, checked with the same code users run.
-pub fn verify_package(feed: &Feed, dmg: &Path) -> Result<(), VerifyError> {
-    feed.check_url()?;
-    feed::verify_file(feed, dmg, keys::PUBLIC_KEYS)?;
+/// For the release workflow: the next-*.json entry and disk image, checked with the same code users run.
+pub fn verify_package(r: &Release, dmg: &Path) -> Result<(), VerifyError> {
+    r.check_url()?;
+    feed::verify_release_file(r, dmg)?;
     let work = std::env::temp_dir().join(format!("TalkNap-verify-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&work);
     std::fs::create_dir_all(&work).map_err(|e| VerifyError::BadPackage(e.to_string()))?;
-    let r = extract_verified_app(dmg, &work, &feed.version).map(|_| ());
+    let r = extract_verified_app(dmg, &work, &r.version).map(|_| ());
     let _ = std::fs::remove_dir_all(&work);
     r
 }
