@@ -28,6 +28,8 @@ tao = "0.37"
 rfd = { version = "0.18", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
+# Task dialogs (ComCtl32 v6, manifest in build.rs) so the buttons show their own names instead of 확인/취소.
+rfd = { version = "0.18", default-features = false, features = ["common-controls-v6"] }
 winreg = "0.56"
 mslnk = "0.1"
 windows-sys = { version = "0.61", features = [

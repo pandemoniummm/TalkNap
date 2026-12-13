@@ -51,6 +51,7 @@ Rust 하나로 두 플랫폼을 만듭니다.
 | 버튼 모양 | 위아래 윤곽선 | 위 채움, 아래 윤곽선 | 각 카카오톡 아이콘 모양에 맞춤 |
 | 다크 모드 | ➖ | ✅ | Windows 카카오톡에 다크 모드가 없음 |
 | 알릴 일은 시스템 알림으로 | ✅ | ✅ | 알림을 못 띄우면(권한 거절 등) 대화상자. 제거 확인·오류는 늘 대화상자 |
+| 대화상자 버튼에 할 일 이름(시작·계속·나중에 등) | ✅ | ✅ | Windows는 작업 대화상자(공용 컨트롤 6, exe 매니페스트) |
 | 트레이 / 메뉴 막대 아이콘 | ✅ | ✅ | |
 | hosts가 풀리면 알림으로 다시 비우기 | ✅ | ✅ | 10분마다 확인. 알림이나 [다시 비우기]를 누르면 관리자 권한을 묻고 다시 씀. 권한을 거절하면 "광고 칸 비우기 실패" |
 | 업데이트 확인·설치 | ✅ | ✅ | |
@@ -85,6 +86,8 @@ packaging/macos/build.sh --dmg   # macOS: target/TalkNap.app, dist/TalkNap.dmg
 ```powershell
 powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1   # Windows: dist\TalkNap.exe
 ```
+
+질문·오류 창을 모두 차례로 띄워 문구와 버튼을 볼 때는 `cargo run --example dialogs`(제목에 든 말로 고르기: `-- 업데이트`)를 씁니다. 앱과 같은 코드로 창만 띄우고, 설치나 설정은 하지 않습니다.
 
 macOS에서 그냥 빌드하면 ad-hoc 서명이라 릴리스 앱과 서로 업데이트할 수 없습니다. 릴리스 인증서로 서명하려면 `--sign-p12 ~/.keys/talknap-macos-signing.p12 --sign-password-file ~/.keys/talknap-macos-signing.password`를 붙입니다.
 
