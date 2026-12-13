@@ -33,6 +33,8 @@ pub fn unrouted() -> Notice { notice("광고 차단이 풀렸습니다", "hosts 
 pub const SET_UP_AGAIN: &str = "다시 비우기";
 pub fn up_to_date() -> Notice { notice("최신 버전", format!("TalkNap {VERSION}")) }
 pub fn installed() -> Notice { notice("설치 완료", "로그인하면 함께 켜집니다\n메뉴: 카카오톡 빈 칸 왼쪽 버튼".into()) }
+/// Started again while running (set up): the running copy says so instead of nothing happening.
+pub fn already_running() -> Notice { notice("이미 켜져 있습니다", "메뉴: 카카오톡 빈 칸 왼쪽 버튼".into()) }
 pub fn removed() -> Notice { notice("제거 완료", "TalkNap을 지웠습니다".into()) }
 /// The move to the new names was declined or failed while the old certificate and hosts block still work.
 pub fn moving_postponed() -> Notice { notice("이름 바꾸기를 미뤘습니다", "광고 칸은 그대로 비어 있습니다.\n다음에 켤 때 다시 묻습니다.".into()) }
@@ -156,7 +158,7 @@ mod tests {
     #[test]
     fn notifications_are_short() {
         for n in [unrouted(), moving_postponed()] { assert!(lines(&n.body) <= 2, "{}", n.body); }
-        for n in [updated("1.0.0"), new_version("9.9.9"), up_to_date(), installed(), removed()] {
+        for n in [updated("1.0.0"), new_version("9.9.9"), up_to_date(), installed(), removed(), already_running()] {
             assert!(n.title.chars().count() <= 10, "{}", n.title);
             assert!(lines(&n.body) <= 2, "{}", n.body);
         }

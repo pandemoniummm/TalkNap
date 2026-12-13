@@ -57,6 +57,9 @@ enum UserEvent {
     /// The "unblocked" notification or its Set up again button was clicked.
     #[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
     Reroute,
+    /// The app was started again while this copy runs.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    Reopened,
 }
 
 #[derive(Clone, Copy)]
@@ -385,6 +388,18 @@ impl App {
         ].into_iter().find(|(i, _)| *i == id).map(|(_, a)| a)
     }
 
+    /// Started again while running: if the slot isn't emptied yet (setup declined), ask again as the menu's setup
+    /// item does; otherwise say it already runs, so a second start never looks like nothing happened.
+    fn reopened(&mut self) {
+        if self.status == Status::NotSetUp {
+            platform::set("Consented", None);
+            self.start(true);
+            self.refresh();
+        } else {
+            show(&notices::already_running());
+        }
+    }
+
     fn menu(&mut self, id: &MenuId) -> bool {
         match self.action(id) {
             Some(Action::Setup) => {
@@ -465,6 +480,8 @@ pub fn run(at_sign_in: bool) -> ! {
     {
         let p = proxy.clone();
         platform::watch_quit_event(move || { let _ = p.send_event(UserEvent::Quit); std::thread::sleep(Duration::from_secs(3)); std::process::exit(0); });
+        let p = proxy.clone();
+        platform::watch_show_event(move || { let _ = p.send_event(UserEvent::Reopened); });
     }
     start_timers(&proxy);
 
@@ -484,6 +501,7 @@ pub fn run(at_sign_in: bool) -> ! {
             Event::UserEvent(UserEvent::InstallUpdate) => app.pending.clone().is_some_and(|f| app.install(f)),
             #[cfg(any(windows, target_os = "macos"))]
             Event::UserEvent(UserEvent::Reroute) => { app.reroute(); false }
+            Event::UserEvent(UserEvent::Reopened) => { app.reopened(); false }
             Event::UserEvent(UserEvent::Quit) => true,
             Event::UserEvent(UserEvent::RouteCheck) => { app.route_check(); false }
             Event::UserEvent(UserEvent::TimerCheck) => { if updater::enabled() { app.check_updates(false); } false }
