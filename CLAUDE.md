@@ -89,9 +89,9 @@ TalkNap(예전 이름 KakaoAdHide): 카카오톡 PC(Windows, macOS) 광고 칸�
 ### Windows
 
 - 빌드·테스트: `cargo build --release`, `cargo test --release`, `cargo clippy --all-targets -- -D warnings`. 릴리스 CI는 `--locked`라, `VERSION`과 `Cargo.toml`을 올린 뒤 `cargo update -p talknap`을 돌립니다.
-- 설치·확인: 사용자가 자기 PowerShell에서 `target\release\TalkNap.exe`를 실행합니다(실행 중인 것을 멈추고 바꿔 끼움). 카카오톡은 완전히 다시 켜야(트레이 → 종료) 빈 광고를 다시 받습니다.
+- 설치·확인: `target\release\TalkNap.exe`를 실행합니다(실행 중인 것을 멈추고 바꿔 끼움. Claude는 아래처럼 `explorer.exe`로). 카카오톡은 완전히 다시 켜야(트레이 → 종료) 빈 광고를 다시 받습니다.
 - Claude가 띄운 프로세스는 사용자의 로컬 인증서를 보지 못합니다. **카카오톡을 직접 다시 켜지 않습니다**(내장 배너로 바뀌고 `server.log`에 CertificateUnknown이 남음).
-- **Claude는 자기 셸에서 앱을 설치하거나 실행하지 않습니다**(`TalkNap.exe`도 옛 `KakaoAdHide.exe`도). Claude의 셸은 MSIX 가상화 아래라 `%LOCALAPPDATA%`·`HKCU`가 가짜로 보이고, 가짜 설치가 생기거나 진짜 루트 인증서가 등록될 수 있습니다. 앱은 사용자가 자기 PowerShell에서 실행합니다. Claude는 `cargo build/test/clippy`만 합니다.
+- **Claude는 앱을 자기 셸에서 바로 실행하지 않습니다**(`TalkNap.exe`도 옛 `KakaoAdHide.exe`도). Claude의 셸은 MSIX 가상화 아래라 `%LOCALAPPDATA%`·`HKCU`가 가짜로 보이고, 가짜 설치가 생기거나 진짜 루트 인증서가 등록될 수 있습니다. 앱(설치·실행)은 `Start-Process explorer.exe "<exe 경로>"`로만 띄웁니다. 이렇게 띄운 앱은 가상화 밖에서 사용자의 앱으로 돕니다. UAC와 인증서 신뢰 창은 사용자가 누릅니다. 띄운 뒤 `server.log`와 화면 캡처로 확인하고, `%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Local\TalkNap`에 가짜 사본이 생기지 않았는지도 봅니다.
 - Claude는 `%LOCALAPPDATA%\TalkNap\server.log` 읽기, 창 목록, 화면 캡처, 클릭으로 잴 수 있습니다. 모니터별 DPI 인식(`SetProcessDpiAwarenessContext -4`)을 켭니다(보조 모니터 150 %).
 - 카카오톡 창: 메인은 클래스 `EVA_Window_Dblclk`, 제목 `카카오톡`. 광고 칸은 메인이 소유한 별도 최상위 창입니다. 메인 창 자체가 포그라운드가 아니면(채팅방, 광고 칸 클릭, 우리 메뉴) 사이드바가 흐려집니다. 카카오톡은 광고 페이지에 활성 신호를 보내지 않습니다(확인함).
 - 광고 페이지는 WebView2 `ReadyToListen`에 `AdLoaded {result:true}`로 답하고, 응답에 `status`·`id`·`content`·`events`와 Content-Type `application/json`이 있어야 합니다. 아니면 내장 배너가 뜹니다. `ad-units/windows.txt`(와 업데이트 정보의 서명된 목록)의 자리만 빈 광고를 받고, 다른 자리는 `ads: []`. 자세한 건 [docs/kakaotalk.md](docs/kakaotalk.md).
