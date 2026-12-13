@@ -51,6 +51,13 @@ fn load() -> BTreeMap<String, String> {
 
 pub fn get(name: &str) -> Option<String> { load().get(name).cloned() }
 
+/// For server.log: "macOS <version> (<arch>)".
+pub fn os_version() -> String {
+    let v = Command::new("/usr/bin/sw_vers").arg("-productVersion").output().ok()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
+    format!("macOS {v} ({})", std::env::consts::ARCH)
+}
+
 pub fn set(name: &str, value: Option<&str>) {
     let mut m = load();
     match value { Some(v) => { m.insert(name.into(), v.into()); } None => { m.remove(name); } }
