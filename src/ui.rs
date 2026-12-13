@@ -468,10 +468,36 @@ fn start_timers(proxy: &EventLoopProxy<UserEvent>) {
             std::thread::sleep(Duration::from_secs(24 * 60 * 60));
         }
     });
+    // Whether the ad hosts still come to this computer: right after something that may have changed it, plus
+    // every 10 minutes as a safety net (a resolver that ignores the hosts file, a watch that stopped).
+    // Kicks that come together (one edit is several file events; a network change, several interface events)
+    // make one check.
+    let (kick, kicks) = std::sync::mpsc::channel::<()>();
     let p = proxy.clone();
+    std::thread::spawn(move || {
+        while kicks.recv().is_ok() {
+            std::thread::sleep(Duration::from_secs(3));
+            while kicks.try_recv().is_ok() {}
+            let _ = p.send_event(UserEvent::RouteCheck);
+        }
+    });
+    #[cfg(windows)]
+    {
+        let k = kick.clone();
+        platform::watch_hosts(move || { let _ = k.send(()); });
+        let k = std::sync::Mutex::new(kick.clone());
+        platform::watch_network(move || { if let Ok(k) = k.lock() { let _ = k.send(()); } });
+    }
+    // Waking from sleep: the wall clock jumps past what a 30 s sleep should take.
+    let k = kick.clone();
+    std::thread::spawn(move || loop {
+        let before = std::time::SystemTime::now();
+        std::thread::sleep(Duration::from_secs(30));
+        if before.elapsed().is_ok_and(|d| d > Duration::from_secs(90)) { let _ = k.send(()); }
+    });
     std::thread::spawn(move || loop {
         std::thread::sleep(Duration::from_secs(10 * 60));
-        let _ = p.send_event(UserEvent::RouteCheck);
+        let _ = kick.send(());
     });
 }
 

@@ -268,6 +268,47 @@ pub fn give_back_foreground(mine: isize, prev: isize) {
     std::thread::spawn(|| { std::thread::sleep(std::time::Duration::from_millis(300)); recheck_kakao_active(); });
 }
 
+/// Calls `on_change` (from a background thread) shortly after something in the hosts file's folder changes:
+/// written, replaced or renamed (editors and security tools may swap the file rather than write it).
+pub fn watch_hosts(on_change: impl Fn() + Send + 'static) {
+    use windows_sys::Win32::Storage::FileSystem::{
+        FindFirstChangeNotificationW, FindNextChangeNotification, FILE_NOTIFY_CHANGE_FILE_NAME,
+        FILE_NOTIFY_CHANGE_LAST_WRITE, FILE_NOTIFY_CHANGE_SIZE,
+    };
+    let Some(dir) = Path::new(hosts::HOSTS_PATH).parent() else { return };
+    let dir = wide(&dir.to_string_lossy());
+    let filter = FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_LAST_WRITE | FILE_NOTIFY_CHANGE_SIZE;
+    let h = unsafe { FindFirstChangeNotificationW(dir.as_ptr(), 0, filter) };
+    if h.is_null() || h == windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE { return; }
+    let h = h as usize;
+    std::thread::spawn(move || loop {
+        if unsafe { WaitForSingleObject(h as HANDLE, INFINITE) } != WAIT_OBJECT_0 { return; }
+        // one change is often several notifications: let the writer finish, then look once
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        if unsafe { FindNextChangeNotification(h as HANDLE) } == 0 { return; }
+        while unsafe { WaitForSingleObject(h as HANDLE, 0) } == WAIT_OBJECT_0 {
+            if unsafe { FindNextChangeNotification(h as HANDLE) } == 0 { return; }
+        }
+        on_change();
+    });
+}
+
+/// Calls `on_change` (from a system thread) when a network interface comes, goes or changes, e.g. a VPN
+/// connecting, which may put its own name resolution in front of the hosts file.
+pub fn watch_network(on_change: impl Fn() + Send + Sync + 'static) {
+    use windows_sys::Win32::NetworkManagement::IpHelper::{NotifyIpInterfaceChange, MIB_IPINTERFACE_ROW, MIB_NOTIFICATION_TYPE};
+    use windows_sys::Win32::Networking::WinSock::AF_UNSPEC;
+    type Callback = Box<dyn Fn() + Send + Sync>;
+    unsafe extern "system" fn changed(ctx: *const core::ffi::c_void, _row: *const MIB_IPINTERFACE_ROW, _kind: MIB_NOTIFICATION_TYPE) {
+        let f = unsafe { &*(ctx as *const Callback) };
+        f();
+    }
+    // lives as long as the process (the notification is never cancelled)
+    let ctx: &'static Callback = Box::leak(Box::new(Box::new(on_change) as Callback));
+    let mut handle: HANDLE = std::ptr::null_mut();
+    unsafe { NotifyIpInterfaceChange(AF_UNSPEC, Some(changed), ctx as *const Callback as *const _, false, &mut handle) };
+}
+
 /// Calls `on_quit` (from a background thread) when another copy signals Local\TalkNap.Quit.
 pub fn watch_quit_event(on_quit: impl FnOnce() + Send + 'static) {
     let name = wide(QUIT_EVENT);
