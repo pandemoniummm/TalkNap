@@ -322,6 +322,7 @@ impl App {
         };
         if let Some(n) = next {
             let unrouted = n == Status::NotRouted;
+            crate::server::note(if unrouted { "route check: ad hosts no longer come here" } else { "route check: ad hosts come here again" });
             self.status = n;
             self.refresh();
             if unrouted { self.tell_unrouted(); }
@@ -472,33 +473,51 @@ fn start_timers(proxy: &EventLoopProxy<UserEvent>) {
     // every 10 minutes as a safety net (a resolver that ignores the hosts file, a watch that stopped).
     // Kicks that come together (one edit is several file events; a network change, several interface events)
     // make one check.
-    let (kick, kicks) = std::sync::mpsc::channel::<()>();
+    // Each kick names its reason; the event-driven ones go in server.log (not the 10-minute one: noise).
+    let (kick, kicks) = std::sync::mpsc::channel::<&'static str>();
     let p = proxy.clone();
     std::thread::spawn(move || {
-        while kicks.recv().is_ok() {
+        while let Ok(first) = kicks.recv() {
             std::thread::sleep(Duration::from_secs(3));
-            while kicks.try_recv().is_ok() {}
+            let mut reasons = vec![first];
+            while let Ok(r) = kicks.try_recv() { reasons.push(r); }
+            if let Some(line) = route_check_line(&reasons) { crate::server::note(&line); }
             let _ = p.send_event(UserEvent::RouteCheck);
         }
     });
     #[cfg(windows)]
     {
         let k = kick.clone();
-        platform::watch_hosts(move || { let _ = k.send(()); });
+        platform::watch_hosts(move || { let _ = k.send(KICK_HOSTS); });
         let k = std::sync::Mutex::new(kick.clone());
-        platform::watch_network(move || { if let Ok(k) = k.lock() { let _ = k.send(()); } });
+        platform::watch_network(move || { if let Ok(k) = k.lock() { let _ = k.send(KICK_NETWORK); } });
     }
     // Waking from sleep: the wall clock jumps past what a 30 s sleep should take.
     let k = kick.clone();
     std::thread::spawn(move || loop {
         let before = std::time::SystemTime::now();
         std::thread::sleep(Duration::from_secs(30));
-        if before.elapsed().is_ok_and(|d| d > Duration::from_secs(90)) { let _ = k.send(()); }
+        if before.elapsed().is_ok_and(|d| d > Duration::from_secs(90)) { let _ = k.send(KICK_WOKE); }
     });
     std::thread::spawn(move || loop {
         std::thread::sleep(Duration::from_secs(10 * 60));
-        let _ = kick.send(());
+        let _ = kick.send(KICK_TIMER);
     });
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+const KICK_HOSTS: &str = "hosts folder changed";
+#[cfg_attr(not(windows), allow(dead_code))]
+const KICK_NETWORK: &str = "network changed";
+const KICK_WOKE: &str = "woke from sleep";
+const KICK_TIMER: &str = "10-minute check";
+
+/// The server.log line for one route check: its reasons, each once, in the order they came; none when the
+/// 10-minute check was the only reason.
+fn route_check_line(reasons: &[&str]) -> Option<String> {
+    let mut seen: Vec<&str> = Vec::new();
+    for r in reasons { if *r != KICK_TIMER && !seen.contains(r) { seen.push(r); } }
+    (!seen.is_empty()).then(|| format!("route check: {}", seen.join(", ")))
 }
 
 pub fn run(at_sign_in: bool) -> ! {
@@ -640,6 +659,15 @@ fn icon_rgba(update: bool, inactive: bool) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn route_check_lines() {
+        assert_eq!(route_check_line(&[KICK_TIMER]), None);
+        assert_eq!(route_check_line(&[KICK_HOSTS, KICK_HOSTS, KICK_TIMER]).as_deref(), Some("route check: hosts folder changed"));
+        assert_eq!(route_check_line(&[KICK_NETWORK, KICK_WOKE, KICK_NETWORK]).as_deref(), Some("route check: network changed, woke from sleep"));
+    }
+
     /// Writes the tray icon states to target/tray-*.rgba (32x32 RGBA) to look at: `cargo test tray_preview -- --ignored`
     #[test]
     #[ignore]
