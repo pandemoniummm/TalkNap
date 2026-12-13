@@ -364,6 +364,22 @@ mod tests {
         assert_eq!(start_line("2.7.1", "macOS 15.1", false), "TalkNap 2.7.1 started on macOS 15.1");
         assert_eq!(panic_line("main", "src/ui.rs:10", "boom"), "panic in thread main at src/ui.rs:10: boom");
     }
+
+    #[test]
+    fn panics_reach_the_log() {
+        let path = std::env::temp_dir().join(format!("talknap-panic-test-{}.log", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        set_log(Some(path.clone()));
+        log_panics();
+        let r = std::thread::Builder::new().name("boom-thread".into()).spawn(|| panic!("boom for the log")).unwrap().join();
+        drop(std::panic::take_hook());   // back to the default hook for the other tests
+        set_log(None);
+        assert!(r.is_err());
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        let _ = std::fs::remove_file(&path);
+        assert!(text.lines().any(|l| l.contains("panic in thread boom-thread at src") && l.contains("server.rs:")
+            && l.ends_with(": boom for the log")), "{text}");
+    }
     use std::net::{Ipv4Addr, SocketAddr};
 
     /// The menu token and KakaoTalk state are process-wide: tests that set them take turns.
