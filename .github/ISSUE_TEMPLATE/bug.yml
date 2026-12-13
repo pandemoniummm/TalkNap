@@ -1,0 +1,68 @@
+name: 광고가 다시 보여요 / 동작 문제
+description: 광고 칸이 다시 보이거나, TalkNap이 이상하게 동작할 때
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        먼저 TalkNap 메뉴의 **카카오톡 다시 시작**을 눌러 보세요. 그래도 그대로면 아래를 채워 주세요.
+        보안 문제(업데이트 서명 우회 등)는 여기 말고 [비공개로 알려 주세요](https://github.com/pandemoniummm/TalkNap/security/advisories/new).
+  - type: dropdown
+    id: os
+    attributes:
+      label: 운영체제
+      options:
+        - Windows
+        - macOS
+    validations:
+      required: true
+  - type: input
+    id: talknap
+    attributes:
+      label: TalkNap 버전
+      description: "메뉴 맨 위 줄(예: TalkNap 2.7.0)"
+    validations:
+      required: true
+  - type: input
+    id: kakaotalk
+    attributes:
+      label: 카카오톡 버전
+      description: 카카오톡 설정 → 정보
+    validations:
+      required: true
+  - type: dropdown
+    id: since
+    attributes:
+      label: 언제부터
+      options:
+        - TalkNap을 업데이트한 뒤
+        - 카카오톡을 업데이트한 뒤
+        - 갑자기
+        - 처음 설치할 때부터
+    validations:
+      required: true
+  - type: checkboxes
+    id: tried
+    attributes:
+      label: 해 본 것
+      options:
+        - label: 메뉴의 **카카오톡 다시 시작**
+        - label: TalkNap 다시 켜기(메뉴의 종료 뒤 다시 실행)
+  - type: textarea
+    id: what
+    attributes:
+      label: 무슨 일이 있었나요
+      description: 보이는 것, 기대한 것. 화면 캡처가 있으면 붙여 주세요.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: server.log
+      description: |
+        TalkNap 데이터 폴더의 `server.log`(있으면 `server.log.old`도)를 붙여 주세요.
+        - Windows: `%LOCALAPPDATA%\TalkNap\`
+        - macOS: `~/Library/Application Support/TalkNap/`
+
+        카카오톡의 광고 요청 기록과 TalkNap이 남긴 기록만 있고, 대화 내용이나 계정 정보는 없습니다. 붙이기 전에 열어 보고, 올리고 싶지 않은 줄은 지워도 됩니다.
+      render: text

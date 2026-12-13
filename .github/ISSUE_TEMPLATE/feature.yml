@@ -1,0 +1,26 @@
+name: 기능 제안
+description: 있었으면 하는 기능이나 바꿨으면 하는 점
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: 무엇을
+      description: 어떤 기능이나 변화를 원하나요
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: 왜
+      description: 어떤 상황에서 필요한가요
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: 운영체제
+      multiple: true
+      options:
+        - Windows
+        - macOS
