@@ -692,13 +692,15 @@ pub fn watch_kakao_active() {
 
 /// Calls `on_change` (from a background thread) shortly after the hosts file is written, replaced, renamed or
 /// removed (editors and security tools may swap the file rather than write it). A kqueue watch on the file:
-/// after it was replaced or removed, the new file is watched (looked for every 5 s while there is none).
+/// after it was replaced or removed, the new file is watched (looked for every 5 s while there is none, and
+/// looked at once it is back).
 pub fn watch_hosts(on_change: impl Fn() + Send + 'static) {
-    watch_file(PathBuf::from(hosts::HOSTS_PATH), std::time::Duration::from_secs(2), on_change);
+    watch_file(PathBuf::from(hosts::HOSTS_PATH), std::time::Duration::from_secs(2), std::time::Duration::from_secs(5), on_change);
 }
 
-/// `watch_hosts` for any file: `on_change` comes `settle` after the first event of a change.
-fn watch_file(path: PathBuf, settle: std::time::Duration, on_change: impl Fn() + Send + 'static) {
+/// `watch_hosts` for any file: `on_change` comes `settle` after the first event of a change. While the file is
+/// missing it is looked for every `retry`; `on_change` comes again when it is back.
+fn watch_file(path: PathBuf, settle: std::time::Duration, retry: std::time::Duration, on_change: impl Fn() + Send + 'static) {
     use std::os::fd::AsRawFd;
     use std::os::unix::fs::OpenOptionsExt;
     #[repr(C)]
@@ -717,9 +719,11 @@ fn watch_file(path: PathBuf, settle: std::time::Duration, on_change: impl Fn() +
     const GONE: u32 = NOTE_DELETE | NOTE_RENAME | NOTE_REVOKE;
     let kq = unsafe { kqueue() };
     if kq < 0 { return; }
+    let mut missing = false;
     std::thread::spawn(move || loop {
         let Ok(file) = std::fs::OpenOptions::new().read(true).custom_flags(O_EVTONLY).open(&path) else {
-            std::thread::sleep(std::time::Duration::from_secs(5));
+            missing = true;
+            std::thread::sleep(retry);
             continue;
         };
         let watch = KEvent {
@@ -727,9 +731,14 @@ fn watch_file(path: PathBuf, settle: std::time::Duration, on_change: impl Fn() +
             fflags: NOTE_DELETE | NOTE_WRITE | NOTE_EXTEND | NOTE_ATTRIB | NOTE_RENAME | NOTE_REVOKE, data: 0, udata: std::ptr::null_mut(),
         };
         if unsafe { kevent(kq, &watch, 1, std::ptr::null_mut(), 0, std::ptr::null()) } < 0 { return; }
+        // written while it was missing (deleted, then a new one made later): nothing told us
+        if std::mem::take(&mut missing) { on_change(); }
         loop {
             let mut ev = KEvent { ident: 0, filter: 0, flags: 0, fflags: 0, data: 0, udata: std::ptr::null_mut() };
-            if unsafe { kevent(kq, std::ptr::null(), 0, &mut ev, 1, std::ptr::null()) } <= 0 { continue; }
+            let n = unsafe { kevent(kq, std::ptr::null(), 0, &mut ev, 1, std::ptr::null()) };
+            // a broken queue would fail again at once: stop rather than spin (the 10-minute check still runs)
+            if n < 0 && std::io::Error::last_os_error().kind() != std::io::ErrorKind::Interrupted { return; }
+            if n <= 0 { continue; }
             // one change is often several events: let the writer finish, then look once
             std::thread::sleep(settle);
             let mut gone = ev.fflags & GONE != 0;
@@ -954,7 +963,7 @@ mod tests {
     }
 
     // The hosts watch, on a throwaway file: written in place (as `set_hosts` does), replaced by a rename (as
-    // editors do), then the new file written.
+    // editors do), the new file written, removed, made again a while later, then written.
     #[test]
     fn file_watch_sees_writes_and_replacements() {
         use std::sync::mpsc;
@@ -965,7 +974,7 @@ mod tests {
         let file = dir.join("hosts");
         std::fs::write(&file, "1").unwrap();
         let (tx, rx) = mpsc::channel();
-        watch_file(file.clone(), Duration::from_millis(100), move || { let _ = tx.send(()); });
+        watch_file(file.clone(), Duration::from_millis(100), Duration::from_millis(100), move || { let _ = tx.send(()); });
         std::thread::sleep(Duration::from_millis(200));
         let changed = || rx.recv_timeout(Duration::from_secs(3)).is_ok();
         std::fs::write(&file, "2").unwrap();
@@ -976,6 +985,15 @@ mod tests {
         std::thread::sleep(Duration::from_millis(200));
         std::fs::write(&file, "4").unwrap();
         assert!(changed(), "the new file written");
+        std::fs::remove_file(&file).unwrap();
+        assert!(changed(), "removed");
+        std::thread::sleep(Duration::from_millis(500));   // missing for a few looks
+        std::fs::write(dir.join("hosts.new"), "5").unwrap();   // appears whole: no look between create and write
+        std::fs::rename(dir.join("hosts.new"), &file).unwrap();
+        assert!(changed(), "made again later");
+        std::thread::sleep(Duration::from_millis(200));
+        std::fs::write(&file, "6").unwrap();
+        assert!(changed(), "the remade file written");
         assert!(rx.recv_timeout(Duration::from_millis(500)).is_err(), "one call per change");
         let _ = std::fs::remove_dir_all(&dir);
     }

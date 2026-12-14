@@ -505,8 +505,12 @@ fn start_timers(proxy: &EventLoopProxy<UserEvent>) {
     });
 }
 
-#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
+#[cfg(not(target_os = "macos"))]
+#[cfg_attr(not(windows), allow(dead_code))]
 const KICK_HOSTS: &str = "hosts folder changed";
+/// macOS watches the hosts file itself, not its folder.
+#[cfg(target_os = "macos")]
+const KICK_HOSTS: &str = "hosts file changed";
 #[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 const KICK_NETWORK: &str = "network changed";
 const KICK_WOKE: &str = "woke from sleep";
@@ -674,7 +678,11 @@ mod tests {
     #[test]
     fn route_check_lines() {
         assert_eq!(route_check_line(&[KICK_TIMER]), None);
-        assert_eq!(route_check_line(&[KICK_HOSTS, KICK_HOSTS, KICK_TIMER]).as_deref(), Some("route check: hosts folder changed"));
+        #[cfg(not(target_os = "macos"))]
+        let hosts = "route check: hosts folder changed";
+        #[cfg(target_os = "macos")]
+        let hosts = "route check: hosts file changed";
+        assert_eq!(route_check_line(&[KICK_HOSTS, KICK_HOSTS, KICK_TIMER]).as_deref(), Some(hosts));
         assert_eq!(route_check_line(&[KICK_NETWORK, KICK_WOKE, KICK_NETWORK]).as_deref(), Some("route check: network changed, woke from sleep"));
     }
 
