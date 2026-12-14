@@ -39,7 +39,7 @@ TalkNap(예전 이름 KakaoAdHide): 카카오톡 PC(Windows, macOS) 광고 칸�
 - `next-*.json`의 모양 규칙은 2.7.1이 검사하므로 바꾸지 않습니다. 하나라도 어긴 항목이 있으면 2.7.1은 파일 전체를 거부하고, 경유 규칙으로도 고칠 수 없습니다. 규칙: 버전은 숫자 2~4마디, 항목 1~16개, 기본 항목(`below` 없음)이 맨 끝에 정확히 하나, size > 0, sha256은 16진수 64자, 값에 탭·줄바꿈 없음(자세한 목록은 [docs/update-feed.md](docs/update-feed.md))
 - 내려받기 주소 앞부분 `ASSET_PREFIXES`(새 TalkNap 저장소 주소와 옛 KakaoAdHide 주소, 둘 다 받음)
 - Windows(2.7.0부터): `%LOCALAPPDATA%\TalkNap\TalkNap.exe`, 시작 프로그램 `TalkNap.lnk`, `HKCU\Software\TalkNap`, `…\Uninstall\TalkNap`, AppUserModelID `pandemoniummm.TalkNap`, 뮤텍스 `Local\TalkNap`, 종료 이벤트 `Local\TalkNap.Quit`
-- 명령줄 옵션 `--run`, `--uninstall`, `--update`, `--quiet`
+- 명령줄 옵션 `--run`, `--uninstall`, `--update`, `--quiet`, macOS `--swap-app <a> <b>`(업데이트 스크립트가 새로 받은 앱의 이 옵션으로 옛 앱과 맞바꿈. 없으면 앱이 그냥 켜져 업데이트가 멈춤)
 - macOS(2.7.0부터): `TalkNap.app`, 번들 ID `io.github.pandemoniummm.TalkNap`, 코드 서명 인증서 "TalkNap Code Signing"(`SIGNING_CERT_SHA1`, 맥의 `~/.keys/talknap-macos-signing.*`). 이 셋의 짝인 `TalkNap.app`만 업데이트로 받습니다. **인증서를 바꾸면 설치된 앱이 업데이트를 거부합니다.**
 - macOS 서명을 나중에 바꾸면(예: Developer ID) 설치된 앱이 업데이트를 받지 못합니다. 설치된 앱은 늘 최신 `next-*.json`을 읽으므로, 두 서명을 모두 받아들이는 버전을 `via` 경유 버전으로 먼저 거쳐 가게 해야 합니다.
 - 저장소 이름은 `TalkNap`입니다. `KakaoAdHide`라는 저장소를 다시 만들지 않습니다. 2.6.0은 옛 주소가 새 저장소로 리디렉트돼서 업데이트를 받는데, 같은 이름의 새 저장소가 생기면 그 리디렉트가 끊깁니다.
