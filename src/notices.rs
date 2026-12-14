@@ -117,6 +117,17 @@ pub fn move_to_applications() -> Ask {
     }
 }
 
+/// macOS: started while another copy holds the lock and doesn't answer (the old KakaoAdHide, or a TalkNap that hangs
+/// or is older): `name` with its particle ("KakaoAdHide가"), `app` where it runs. `ok` stops it and starts this one.
+pub fn other_copy_running(name: &str, app: &str) -> Ask {
+    Ask {
+        title: "다른 곳에서 실행 중".into(),
+        body: format!("{name} 켜져 있어 이 앱을 켤 수 없습니다.\n{app}"),
+        ok: "끄고 이 앱 켜기",
+        cancel: "닫기",
+    }
+}
+
 // ---------------------------------------------------------------- problems
 
 pub fn check_failed(why: &str) -> Problem { problem("업데이트 확인 실패", why.into()) }
@@ -126,6 +137,8 @@ pub fn check_failed_offline(why: &str) -> Problem { problem("업데이트 확인
 pub fn download_failed(why: &str) -> Problem { problem("업데이트 실패", format!("인터넷 연결을 확인해 주세요.\n{why}")) }
 pub fn setup_failed(why: &str) -> Problem { problem("광고 칸 비우기 실패", why.into()) }
 pub fn port_busy(who: &str) -> Problem { problem("443 포트 사용 중", format!("다른 프로그램이 443 포트를 쓰고 있습니다.\n{who}")) }
+/// macOS: as `other_copy_running`, but where it runs is unknown (not an app bundle).
+pub fn other_copy_unknown(name: &str) -> Problem { problem("다른 곳에서 실행 중", format!("{name} 켜져 있어 이 앱을 켤 수 없습니다.\n그 앱을 끄고 다시 실행해 주세요.")) }
 pub fn failed(why: &str) -> Problem { problem("오류", why.into()) }
 pub fn uninstall_incomplete(left: &str) -> Problem { problem("제거 중 오류", format!("일부를 정리하지 못했습니다.\n{left}")) }
 pub fn move_failed(folder: &str) -> Problem { problem("옮기기 실패", format!("{folder}에 직접 끌어다 놓아 주세요.")) }
