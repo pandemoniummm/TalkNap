@@ -8,6 +8,11 @@ description = "Signs TalkNap's update feeds with Ed25519 and makes signing keys.
 # its own workspace: not built with the app
 [workspace]
 
+[features]
+# Update rehearsal builds, never released: feeds and downloads from a local server and only the test key
+# (docs/development.md, "업데이트 리허설").
+test-feed = []
+
 [dependencies]
 # the same crates (and src/feed.rs itself) as the app, so what this signs is what the app checks
 ring = "0.17"

@@ -21,12 +21,22 @@ use std::path::Path;
 
 pub const REPO: &str = "pandemoniummm/TalkNap";
 /// Where release feeds point their downloads (tools/feed-sign): the repository under its name TalkNap.
+#[cfg(not(feature = "test-feed"))]
 pub const ASSET_PREFIX: &str = "https://github.com/pandemoniummm/TalkNap/releases/download/";
+/// Test builds (--features test-feed, never released): a local server set when building, laid out like the
+/// releases (<TALKNAP_TEST_FEED>releases/latest/download/next-*.json, …/releases/download/<tag>/<file>).
+#[cfg(feature = "test-feed")]
+pub const TEST_FEED: &str = env!("TALKNAP_TEST_FEED", "test-feed builds need TALKNAP_TEST_FEED, e.g. http://127.0.0.1:8765/");
+#[cfg(feature = "test-feed")]
+pub const ASSET_PREFIX: &str = concat!(env!("TALKNAP_TEST_FEED"), "releases/download/");
 /// The repository's old name. The bridge feeds (update-*.json, latest-*.json) keep pointing here because the copies
 /// before 2.6.0 accept only this prefix (GitHub redirects it), and this copy still accepts it.
 pub const OLD_ASSET_PREFIX: &str = "https://github.com/pandemoniummm/KakaoAdHide/releases/download/";
 /// Download prefixes this copy accepts: the repository under its new name and under its old name.
+#[cfg(not(feature = "test-feed"))]
 pub const ASSET_PREFIXES: &[&str] = &[ASSET_PREFIX, OLD_ASSET_PREFIX];
+#[cfg(feature = "test-feed")]
+pub const ASSET_PREFIXES: &[&str] = &[ASSET_PREFIX];
 pub const RELEASES_PAGE: &str = "https://github.com/pandemoniummm/TalkNap/releases/latest";
 
 #[derive(Debug, PartialEq)]
@@ -117,8 +127,13 @@ pub fn sha256_hex_reader(mut r: impl Read) -> std::io::Result<(String, u64)> {
 
 /// The via feed (next-windows.json / next-macos.json): a short list of releases, each a signed step an old copy
 /// can take on its way to the newest one. See `Next::choose`.
+#[cfg(not(feature = "test-feed"))]
 pub fn next_url(platform: &str) -> String {
     format!("https://github.com/{REPO}/releases/latest/download/next-{platform}.json")
+}
+#[cfg(feature = "test-feed")]
+pub fn next_url(platform: &str) -> String {
+    format!("{TEST_FEED}releases/latest/download/next-{platform}.json")
 }
 
 /// The most entries a `next-*.json` may have.
@@ -303,6 +318,8 @@ mod tests {
         assert_eq!(PUBLIC_KEYS.len(), 2);
         assert_ne!(PUBLIC_KEYS[0], PUBLIC_KEYS[1]);
         assert!(PUBLIC_KEYS.iter().all(|k| B64.decode(k).map(|k| k.len() == 32).unwrap_or(false)));
+        // the test-feed builds' key (tools/test-feed) is never trusted here
+        assert!(!PUBLIC_KEYS.contains(&"SlVceFCoosYZWMloffDlLJArUpq/nhzmCOziMyzdM0M="));
     }
 
     // ---- next-*.json ----

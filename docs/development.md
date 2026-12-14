@@ -11,7 +11,7 @@ Rust 하나로 두 플랫폼을 만듭니다.
 | `src/` | 공통: 로컬 HTTPS 서버(`server.rs`), 빈 광고(`banner.rs`), 인증서(`certs.rs`), hosts(`hosts.rs`), 설정 단계(`setup.rs`), 업데이트(`feed.rs`, `updater.rs`), 트레이·메뉴 막대(`ui.rs`), 사용자에게 보이는 모든 문구(`notices.rs`) |
 | `src/platform/` | `windows.rs`(설치·레지스트리·UAC·인증서 저장소), `macos.rs`(앱 번들·키체인·LaunchAgent) |
 | `packaging/` | `windows/build.ps1`(`dist/TalkNap.exe`), `macos/build.sh`(`TalkNap.app` 번들·서명·`dist/TalkNap.dmg`), `macos/Info.plist` |
-| `tools/` | 업데이트 정보 만들기·서명(`feed-sign/`, Ed25519), macOS 코드 서명 인증서(`new-macos-signing-cert.sh`), 이 PC에 남은 옛 이름 흔적 찾기(`find-old-traces.ps1`, 읽기만 함) |
+| `tools/` | 업데이트 정보 만들기·서명(`feed-sign/`, Ed25519), macOS 코드 서명 인증서(`new-macos-signing-cert.sh`), 이 PC에 남은 옛 이름 흔적 찾기(`find-old-traces.ps1`, 읽기만 함), 업데이트 리허설용 시험 키(`test-feed/`) |
 | `packaging/bridge/` | 옛 버전이 읽는 브릿지 파일: `latest-*.json`(2.5.1 이하, 2.5.2 브릿지 버전)과 `update-*.json`(2.5.2, 2.6.0 브릿지 버전), `feed-*.json`(2.6.0~2.7.0, 2.7.1 브릿지 버전, 공개 뒤 커밋), 해시 파일 `SHA256SUMS`. 고치지 않음 |
 | `packaging/via-*.json` | `next-*.json`에 넣을 경유 버전 목록(`below`·`version`·`url`·`size`·`sha256`). 처음엔 빈 목록 `[]` |
 | `assets/` | 아이콘 원본: 앱 아이콘(`icon.svg`), 선 아이콘(`icon-line.svg`, 사이드바 버튼과 트레이 모양) |
@@ -58,7 +58,7 @@ Rust 하나로 두 플랫폼을 만듭니다.
 | 트레이 / 메뉴 막대 아이콘 | ✅ | ✅ | |
 | hosts가 풀리면 알림으로 다시 비우기 | ✅ | ✅ | Windows는 hosts 폴더 변경·네트워크 변경·절전 해제 때 바로, macOS는 hosts 파일 변경(kqueue)·주소 변경(라우팅 소켓)·절전 해제 때 바로, 둘 다 10분마다도 확인. 알림이나 [다시 비우기]를 누르면 관리자 권한을 묻고 다시 씀. 권한을 거절하면 "광고 칸 비우기 실패" |
 | 업데이트 확인·설치 | ✅ | ✅ | |
-| 경유 피드(`next-*.json`) | ⏳ | ⏳ | 2.7.1. 앱이 `next-*.json`만 읽고 `below` 경유 규칙을 따름. 실기 확인 뒤 ✅ |
+| 경유 피드(`next-*.json`) | ⏳ | ⏳ | 2.7.1. 앱이 `next-*.json`만 읽고 `below` 경유 규칙을 따름. Windows는 시험 빌드 리허설(2.7.0 → 경유 2.7.1 → 2.7.2, "업데이트 리허설") 통과. 공개 릴리스로 실기 확인 뒤 ✅ |
 | 새 버전을 알림 버튼으로 묻기 | ✅ | ✅ | 알림이나 [업데이트]를 누르면 바로 설치 |
 | 설치·업데이트 후 TalkNap 다시 실행 | ✅ | ✅ | |
 | 이름이 바뀐 앱(TalkNap)으로 업데이트 | ✅ | ✅ | 2.6.0 앱이 새 피드를 읽고 `TalkNap.exe`·`TalkNap.dmg`를 받음(릴리스 CI가 2.6.0 앱의 `--verify-update`로 증명). Windows(2.7.0, 실기 확인 전): 새 이름으로 설치하며 옛 설치를 옮기고 지움. macOS: dmg의 `TalkNap.app`을 새 번들 ID·새 인증서로 확인하고 `KakaoAdHide.app` 자리를 바꿈 |
@@ -94,6 +94,32 @@ powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1   # Windows
 질문·오류 창을 모두 차례로 띄워 문구와 버튼을 볼 때는 `cargo run --example dialogs`(제목에 든 말로 고르기: `-- 업데이트`)를 씁니다. 앱과 같은 코드로 창만 띄우고, 설치나 설정은 하지 않습니다.
 
 macOS에서 그냥 빌드하면 ad-hoc 서명이라 릴리스 앱과 서로 업데이트할 수 없습니다. 릴리스 인증서로 서명하려면 `--sign-p12 ~/.keys/talknap-macos-signing.p12 --sign-password-file ~/.keys/talknap-macos-signing.password`를 붙입니다.
+
+### 업데이트 리허설 (`test-feed`)
+
+공개 릴리스와 업데이트 서명 키 없이 업데이트 경로(`next-*.json`, `below` 경유 규칙, 내려받기, 바꿔 끼우기)를 실기로 돌려 봅니다(#58).
+
+- `--features test-feed`로 빌드한 앱은 피드와 내려받기를 빌드할 때 정한 로컬 서버(`TALKNAP_TEST_FEED`, 예 `http://127.0.0.1:8765/`)에서만 받고, 시험 키(`tools/test-feed/test-key.pk8`, 저장소에 공개)만 믿습니다. 진짜 피드는 받지 않고, 릴리스 빌드는 시험 키를 믿지 않습니다(`feed.rs`의 `release_keys` 테스트).
+- 서버 폴더는 릴리스 주소처럼 둡니다: `releases/latest/download/next-windows.json`, `releases/download/v<버전>/TalkNap.exe`.
+
+Windows 예(2.7.0 → 경유 2.7.1 → 최신 2.7.2):
+
+```bash
+export TALKNAP_TEST_FEED=http://127.0.0.1:8765/
+for v in 2.7.0 2.7.1 2.7.2; do   # 버전마다 빌드해 따로 복사
+  TALKNAP_VERSION=$v cargo build --release --features test-feed --target-dir target/test-feed
+done
+# via.json: [{"below":"2.7.1","version":"2.7.1","url":"http://127.0.0.1:8765/releases/download/v2.7.1/TalkNap.exe","size":…,"sha256":"…"}]
+cargo run --manifest-path tools/feed-sign/Cargo.toml --features test-feed -- next <2.7.2 exe> 2.7.2 v2.7.2 windows <서버>/releases/latest/download/next-windows.json --via via.json --key-file tools/test-feed/test-key.pk8
+python -m http.server 8765 --bind 127.0.0.1 --directory <서버>
+```
+
+1. 시험 2.7.0을 설치합니다(실행 중인 TalkNap을 바꿔 끼움).
+2. 1분 뒤 확인에서 2.7.1 알림 → [업데이트] → 2.7.1이 뜨고 다시 1분 뒤 2.7.2 알림 → [업데이트] → 2.7.2. 메뉴의 업데이트 확인으로 앞당길 수 있습니다.
+3. `server.log`의 `update check: … available`과 `started`로 확인합니다.
+4. 끝나면 보통 빌드(`target\release\TalkNap.exe`)를 다시 설치합니다. 시험 빌드는 진짜 업데이트를 받지 못합니다.
+
+macOS도 같은 기능으로 빌드하지만, 받은 앱의 코드 서명을 확인하므로 릴리스 인증서로 서명한 dmg가 필요합니다(맥 세션에서 확인할 일).
 
 ## 릴리스
 
