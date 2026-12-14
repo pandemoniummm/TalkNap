@@ -156,7 +156,7 @@ impl App {
         if m.any() {
             let agreed = platform::get("Consented").is_some();
             if !agreed && !ask { self.status = Status::NotSetUp; return; }
-            if !agreed && !self::ask(&notices::first_setup()) {
+            if !agreed && !self::ask(&notices::first_setup(platform::login_item_enabled())) {
                 crate::server::note("setup declined");
                 self.status = Status::NotSetUp;
                 return;
@@ -443,7 +443,14 @@ impl App {
             }
             Some(Action::AutoCheck) => { updater::set_enabled(!updater::enabled()); self.refresh(); }
             Some(Action::Login) => {
-                if let Err(e) = platform::set_login_item(!platform::login_item_enabled()) { error(&notices::login_item_failed(&e)); }
+                let on = !platform::login_item_enabled();
+                match platform::set_login_item(on) {
+                    Err(e) => error(&notices::login_item_failed(&e)),
+                    // macOS tells about the new login item in its own words; this says what it is (#32)
+                    #[cfg(target_os = "macos")]
+                    Ok(()) if on => show(&notices::login_item_on()),
+                    Ok(()) => {}
+                }
                 self.refresh();
             }
             Some(Action::Uninstall) => {

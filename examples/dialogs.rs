@@ -11,8 +11,8 @@ fn main() {
     let pick = |title: &str| only.as_deref().is_none_or(|w| title.contains(w));
 
     let asks = [
-        notices::first_setup(), notices::moving(), notices::offer_update("9.9.9"), notices::uninstall(),
-        notices::update_unverified(), notices::update_not_possible(), notices::move_to_applications(),
+        notices::first_setup(true), notices::first_setup(false), notices::moving(), notices::offer_update("9.9.9"), notices::uninstall(),
+        notices::update_unverified(), notices::update_not_possible(), notices::move_to_applications("디스크 이미지(TalkNap 2.7.1)"),
     ];
     for a in asks.iter().filter(|a| pick(&a.title)) {
         println!("{} [{} / {}] -> {}", a.title, a.ok, a.cancel, ui::ask(a));

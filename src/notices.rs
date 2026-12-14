@@ -47,20 +47,47 @@ pub fn moving_postponed() -> Notice { notice("이름 바꾸기를 미뤘습니�
 
 // ---------------------------------------------------------------- questions
 
-pub fn first_setup() -> Ask {
-    Ask {
-        title: "광고 칸 비우기".into(),
+/// The consent question before the first setup. `login_item`: macOS has just added the login item (first_run), and
+/// shows its own "background activity" notification for it at about the same time.
+pub fn first_setup(login_item: bool) -> Ask {
+    #[cfg(not(target_os = "macos"))]
+    let body = {
+        let _ = login_item;
         // Short lines: a message box wraps long ones in the middle of a word.
-        body: "카카오톡 광고 칸을 비우려면 처음 한 번 준비가 필요합니다.\n\n\
+        "카카오톡 광고 칸을 비우려면 처음 한 번 준비가 필요합니다.\n\n\
 • 이 컴퓨터 전용 인증서를 등록합니다.\n   카카오톡 광고 주소 두 곳에만 쓰입니다.\n   serv.ds.kakao.com, display.ad.daum.net\n\
 • hosts 파일에 두 줄을 넣습니다(관리자 권한 필요).\n\n\
 광고 서버에는 접속하지 않고, 광고 대신 빈 칸이 보입니다.\n\
 다음 등 일부 사이트의 광고도 함께 안 보일 수 있습니다.\n\
 제거하면 모두 원래대로 돌아갑니다."
-            .into(),
-        ok: "시작",
-        cancel: "나중에",
-    }
+            .to_string()
+    };
+    // The macOS alert drops leading spaces and wraps short lines at its narrow width (in the middle of
+    // "display.ad.daum.net"); a long body gets the wide alert. So: long sentences, one address per line (#32).
+    #[cfg(target_os = "macos")]
+    let body = format!(
+        "카카오톡 광고 칸을 비우려면 처음 한 번 준비가 필요합니다.\n\n\
+• 이 컴퓨터 전용 인증서를 등록합니다. 카카오톡 광고 주소 두 곳에만 쓰입니다.\n\
+serv.ds.kakao.com\ndisplay.ad.daum.net\n\
+• hosts 파일에 두 줄을 넣습니다(관리자 권한 필요).\n{}\n\
+광고 서버에는 접속하지 않고, 광고 대신 빈 칸이 보입니다. 다음 등 일부 사이트의 광고도 함께 안 보일 수 있습니다. \
+제거하면 모두 원래대로 돌아갑니다.",
+        if login_item { format!("• {LOGIN_ITEM_NOTE}\n") } else { String::new() }
+    );
+    Ask { title: "광고 칸 비우기".into(), body, ok: "시작", cancel: "나중에" }
+}
+
+/// macOS: what the system's one-time "background activity" notification is about (it can't be reworded, and on
+/// its own looks like something running in secret).
+#[cfg(target_os = "macos")]
+const LOGIN_ITEM_NOTE: &str =
+    "로그인할 때 TalkNap이 켜지도록 로그인 항목을 넣었습니다. macOS가 이 항목에 대해 백그라운드 활동 알림을 한 번 띄웁니다. 메뉴의 \"로그인할 때 실행\"에서 끌 수 있습니다.";
+
+/// macOS: "로그인할 때 실행" was turned on from the menu. macOS shows its background activity notification only the
+/// first time (turned off and on again it didn't), so this says what it was about rather than that it comes.
+#[cfg(target_os = "macos")]
+pub fn login_item_on() -> Notice {
+    notice("로그인할 때 실행", "로그인하면 TalkNap이 함께 켜집니다\nmacOS의 백그라운드 활동 알림이 이 항목입니다".into())
 }
 
 /// An install from before the rename (KakaoAdHide): its certificate and hosts block are redone under the new name.
@@ -107,11 +134,13 @@ pub fn update_not_possible() -> Ask {
     }
 }
 
-/// macOS: started from outside the Applications folder.
-pub fn move_to_applications() -> Ask {
+/// macOS: started from outside the Applications folder; `place` is where it runs ("디스크 이미지(TalkNap 2.7.1)",
+/// "다운로드 폴더"), empty when unknown.
+pub fn move_to_applications(place: &str) -> Ask {
+    let here = if place.is_empty() { "응용 프로그램 폴더 밖에서 실행 중입니다.".to_string() } else { format!("지금 {place}에서 실행 중입니다.") };
     Ask {
         title: "응용 프로그램 폴더로 옮기기".into(),
-        body: "응용 프로그램 폴더에 있어야 로그인할 때 켜지고 업데이트됩니다.".into(),
+        body: format!("{here}\n응용 프로그램 폴더로 옮겨야 로그인할 때 켜지고 업데이트됩니다."),
         ok: "옮기기",
         cancel: "그대로 실행",
     }
@@ -196,9 +225,18 @@ mod tests {
         }
     }
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn login_item_on_is_short() {
+        let n = login_item_on();
+        assert!(n.title.chars().count() <= 10 && lines(&n.body) <= 2);
+        assert!(first_setup(true).body.contains(LOGIN_ITEM_NOTE) && !first_setup(false).body.contains(LOGIN_ITEM_NOTE));
+    }
+
     #[test]
     fn questions_and_problems_are_short() {
-        for a in [offer_update("9.9.9"), uninstall(), update_unverified(), update_not_possible(), move_to_applications()] {
+        for a in [offer_update("9.9.9"), uninstall(), update_unverified(), update_not_possible(), move_to_applications(""),
+                  move_to_applications("디스크 이미지(TalkNap 2.7.1)")] {
             assert!(a.title.chars().count() <= 16 && lines(&a.body) <= 2, "{}", a.title);
         }
         assert!(lines(&moving().body) <= 2);

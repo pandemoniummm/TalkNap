@@ -193,7 +193,7 @@ pub fn in_applications(app: &Path) -> bool {
 pub fn offer_move_to_applications() -> bool {
     let Some(here) = bundle_path() else { return false };
     if in_applications(&here) { return false; }
-    if !crate::ui::ask(&crate::notices::move_to_applications()) {
+    if !crate::ui::ask(&crate::notices::move_to_applications(&place(&here))) {
         return false;
     }
     let system = Path::new("/Applications");
@@ -209,6 +209,69 @@ pub fn offer_move_to_applications() -> bool {
     let copied = Command::new("/usr/bin/ditto").arg(&here).arg(&dest).status().map(|s| s.success()).unwrap_or(false);
     if !copied { crate::ui::error(&crate::notices::move_failed(&folder.display().to_string())); return false; }
     Command::new("/usr/bin/open").arg("-n").arg(&dest).spawn().is_ok()
+}
+
+/// Where `app` runs, for the move question: "디스크 이미지(TalkNap 2.7.1)", "다운로드 폴더", "~/Desktop/x" or "" when
+/// unknown. An app opened from a quarantined place runs from a random copy (App Translocation): the original is
+/// asked for.
+fn place(app: &Path) -> String {
+    let app = if app.to_string_lossy().contains("/AppTranslocation/") {
+        match translocated_original(app) { Some(a) => a, None => return String::new() }
+    } else {
+        app.to_path_buf()
+    };
+    let Some(dir) = app.parent() else { return String::new() };
+    if let Ok(rest) = dir.strip_prefix("/Volumes") {
+        let Some(volume) = rest.iter().next().map(|v| v.to_string_lossy().into_owned()) else { return String::new() };
+        let mounted_image = Command::new("/usr/bin/hdiutil").arg("info").output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).lines().any(|l| l.ends_with(&format!("\t/Volumes/{volume}"))))
+            .unwrap_or(false);
+        return if mounted_image { format!("디스크 이미지({volume})") } else { format!("외장 디스크({volume})") };
+    }
+    let home = home();
+    for (folder, name) in [("Downloads", "다운로드 폴더"), ("Desktop", "데스크탑"), ("Documents", "문서 폴더")] {
+        if dir == home.join(folder) { return name.into(); }
+    }
+    match dir.strip_prefix(&home) {
+        Ok(rest) => format!("~/{}", rest.display()),
+        Err(_) => dir.display().to_string(),
+    }
+}
+
+/// The path a translocated app was opened from (SecTranslocateCreateOriginalPathForURL, looked up at run time as it
+/// isn't in the public headers).
+fn translocated_original(app: &Path) -> Option<PathBuf> {
+    use std::ffi::{c_void, CString};
+    use std::os::unix::ffi::{OsStrExt, OsStringExt};
+    type Original = unsafe extern "C" fn(*const c_void, *mut *const c_void) -> *const c_void;
+    extern "C" {
+        fn dlopen(path: *const std::ffi::c_char, mode: i32) -> *mut c_void;
+        fn dlsym(handle: *mut c_void, name: *const std::ffi::c_char) -> *mut c_void;
+        fn CFURLCreateFromFileSystemRepresentation(a: *const c_void, buf: *const u8, len: isize, dir: u8) -> *const c_void;
+        fn CFURLGetFileSystemRepresentation(url: *const c_void, resolve: u8, buf: *mut u8, len: isize) -> u8;
+        fn CFRelease(cf: *const c_void);
+    }
+    let lib = CString::new("/System/Library/Frameworks/Security.framework/Security").ok()?;
+    let sym = CString::new("SecTranslocateCreateOriginalPathForURL").ok()?;
+    let bytes = app.as_os_str().as_bytes();
+    unsafe {
+        let handle = dlopen(lib.as_ptr(), 1);
+        if handle.is_null() { return None; }
+        let f = dlsym(handle, sym.as_ptr());
+        if f.is_null() { return None; }
+        let f: Original = std::mem::transmute(f);
+        let url = CFURLCreateFromFileSystemRepresentation(std::ptr::null(), bytes.as_ptr(), bytes.len() as isize, 1);
+        if url.is_null() { return None; }
+        let original = f(url, std::ptr::null_mut());
+        CFRelease(url);
+        if original.is_null() { return None; }
+        let mut buf = vec![0u8; 4096];
+        let ok = CFURLGetFileSystemRepresentation(original, 1, buf.as_mut_ptr(), buf.len() as isize) != 0;
+        CFRelease(original);
+        if !ok { return None; }
+        buf.truncate(buf.iter().position(|&b| b == 0)?);
+        Some(PathBuf::from(std::ffi::OsString::from_vec(buf)))
+    }
 }
 
 fn is_writable(dir: &Path) -> bool {
@@ -1071,6 +1134,15 @@ pub fn notify(title: &str, text: &str, buttons: &[(&str, &str)], on_click: Optio
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn place_names_the_folder() {
+        assert_eq!(place(&home().join("Downloads/TalkNap.app")), "다운로드 폴더");
+        assert_eq!(place(&home().join("Desktop/TalkNap.app")), "데스크탑");
+        assert_eq!(place(&home().join("Desktop/x/TalkNap.app")), "~/Desktop/x");
+        assert_eq!(place(Path::new("/opt/apps/TalkNap.app")), "/opt/apps");
+        assert_eq!(place(Path::new("/Volumes/NoSuchVolume-talknap/TalkNap.app")), "외장 디스크(NoSuchVolume-talknap)");
+    }
 
     #[test]
     fn update_leftover_names() {
