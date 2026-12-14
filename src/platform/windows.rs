@@ -117,7 +117,7 @@ pub fn certificate_trusted(p: &Paths) -> bool {
 /// Adds the certificate to the user's trusted roots. Windows asks the user to confirm.
 pub fn trust_certificate(p: &Paths) -> Result<(), String> {
     if certutil(&[OsStr::new("-user"), OsStr::new("-addstore"), OsStr::new("-f"), OsStr::new("Root"), p.der.as_os_str()]) { Ok(()) }
-    else { Err("인증서를 신뢰하지 않아 설정을 마치지 못했습니다.".into()) }
+    else { Err("인증서가 등록되지 않았습니다.\n메뉴에서 '광고 칸 비우기 시작'을 다시 눌러 주세요.".into()) }
 }
 
 pub fn untrust_certificate(p: &Paths) {
