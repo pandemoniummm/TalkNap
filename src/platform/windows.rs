@@ -24,8 +24,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, WAIT_ABANDONED, WAIT_OBJECT_0};
 use windows_sys::Win32::System::Threading::{
-    CreateEventW, CreateMutexW, GetExitCodeProcess, OpenEventW, ReleaseMutex, ResetEvent, SetEvent, WaitForSingleObject,
-    EVENT_MODIFY_STATE, INFINITE,
+    CreateEventW, CreateMutexW, GetCurrentProcess, GetExitCodeProcess, OpenEventW, OpenProcess, ReleaseMutex, ResetEvent,
+    SetEvent, TerminateProcess, WaitForSingleObject, EVENT_MODIFY_STATE, INFINITE, PROCESS_QUERY_LIMITED_INFORMATION,
+    PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
 };
 use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
 use winreg::enums::HKEY_CURRENT_USER;
@@ -39,6 +40,7 @@ const MUTEX: &str = r"Local\TalkNap";
 const OLD_MUTEX: &str = r"Local\KakaoAdHide";
 const QUIT_EVENT: &str = r"Local\TalkNap.Quit";
 const SHOW_EVENT: &str = r"Local\TalkNap.Show";
+const ANSWERED_EVENT: &str = r"Local\TalkNap.Answered";
 const OLD_QUIT_EVENT: &str = r"Local\KakaoAdHide.Quit";
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const APP_KEY: &str = r"Software\TalkNap";
@@ -234,7 +236,56 @@ pub fn single_instance() -> Option<Instance> {
     let m = unsafe { CreateMutexW(std::ptr::null(), 0, name.as_ptr()) };
     if m.is_null() { return None; }
     let r = unsafe { WaitForSingleObject(m, 0) };
-    if r == WAIT_OBJECT_0 || r == WAIT_ABANDONED { Some(Instance { mutex: m }) } else { unsafe { CloseHandle(m) }; None }
+    if r != WAIT_OBJECT_0 && r != WAIT_ABANDONED { unsafe { CloseHandle(m) }; return None; }
+    let _ = std::fs::write(instance_path(), instance_id(std::process::id(), unsafe { GetCurrentProcess() }).unwrap_or_default());
+    Some(Instance { mutex: m })
+}
+
+/// Who holds Local\TalkNap: "<pid> <creation time>", written when it takes it, so a copy started later can stop
+/// one that hangs (started_again) and never another process that got the pid since.
+fn instance_path() -> PathBuf { data_dir().join("instance") }
+
+fn instance_id(pid: u32, process: HANDLE) -> Option<String> {
+    use windows_sys::Win32::Foundation::FILETIME;
+    use windows_sys::Win32::System::Threading::GetProcessTimes;
+    let zero = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+    let (mut created, mut exited, mut kernel, mut user) = (zero, zero, zero, zero);
+    if unsafe { GetProcessTimes(process, &mut created, &mut exited, &mut kernel, &mut user) } == 0 { return None; }
+    Some(format!("{pid} {}", (u64::from(created.dwHighDateTime) << 32) | u64::from(created.dwLowDateTime)))
+}
+
+/// Started by hand while another copy holds Local\TalkNap (#18). A copy that answers (Local\TalkNap.Answered,
+/// set by watch_show_event's thread) says on screen that it runs. One that doesn't is frozen: this copy offers to
+/// stop it. True once it was stopped: take the lock again.
+pub fn started_again() -> bool {
+    let name = wide(ANSWERED_EVENT);
+    let answered = unsafe { CreateEventW(std::ptr::null(), 0, 0, name.as_ptr()) };   // auto-reset
+    if answered.is_null() { signal_running(); return false; }
+    unsafe { ResetEvent(answered) };
+    let listened = signal_running();
+    let ok = !listened || unsafe { WaitForSingleObject(answered, 3000) } == WAIT_OBJECT_0;
+    unsafe { CloseHandle(answered) };
+    if ok { return false; }   // it answered, or it is still starting or quitting (no Show event yet or any more)
+    let Some(p) = frozen_holder() else {
+        crate::ui::error(&crate::notices::not_responding_unknown());
+        return false;
+    };
+    let stopped = crate::ui::ask(&crate::notices::not_responding()) && unsafe {
+        TerminateProcess(p, 1) != 0 && WaitForSingleObject(p, 5000) == WAIT_OBJECT_0
+    };
+    unsafe { CloseHandle(p) };
+    stopped
+}
+
+/// The process that wrote the instance file, if it is still that one (same creation time).
+fn frozen_holder() -> Option<HANDLE> {
+    let id = std::fs::read_to_string(instance_path()).ok()?;
+    let pid: u32 = id.split(' ').next()?.parse().ok()?;
+    if pid == std::process::id() { return None; }
+    let access = PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE | PROCESS_SYNCHRONIZE;
+    let p = unsafe { OpenProcess(access, 0, pid) };
+    if p.is_null() { return None; }
+    if instance_id(pid, p).as_deref() == Some(id.trim()) { Some(p) } else { unsafe { CloseHandle(p) }; None }
 }
 
 /// Makes our hidden menu window the foreground window before a menu opens on it, so the menu takes the keyboard
@@ -331,6 +382,11 @@ pub fn watch_show_event(on_show: impl Fn() + Send + 'static) {
     let ev = ev as usize;
     std::thread::spawn(move || loop {
         if unsafe { WaitForSingleObject(ev as HANDLE, INFINITE) } != WAIT_OBJECT_0 { return; }
+        // tells the new copy this one runs (started_again). From this thread, not the UI's: a dialog open there
+        // keeps the answer on screen waiting, and that copy must not be taken for frozen
+        let answered = wide(ANSWERED_EVENT);
+        let a = unsafe { OpenEventW(EVENT_MODIFY_STATE, 0, answered.as_ptr()) };
+        if !a.is_null() { unsafe { SetEvent(a); CloseHandle(a); } }
         on_show();
     });
 }
@@ -681,7 +737,6 @@ fn kakao_pids() -> Vec<u32> {
 /// The menu's "restart KakaoTalk": ends it (closing its window only hides it in the tray) and starts it again once
 /// it has exited, so it fetches the blank ad anew. In the background: waits up to 10 s for it to exit.
 pub fn restart_kakao() {
-    use windows_sys::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE};
     std::thread::spawn(|| {
         for pid in kakao_pids() {
             unsafe {

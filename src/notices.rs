@@ -128,6 +128,17 @@ pub fn other_copy_running(name: &str, app: &str) -> Ask {
     }
 }
 
+/// Windows: started while the running copy holds the lock and doesn't answer (frozen). `ok` stops it and starts
+/// this one.
+pub fn not_responding() -> Ask {
+    Ask {
+        title: "TalkNap이 응답하지 않음".into(),
+        body: "켜져 있는 TalkNap이 응답하지 않습니다.\n끄고 다시 켤까요?".into(),
+        ok: "끄고 다시 켜기",
+        cancel: "닫기",
+    }
+}
+
 // ---------------------------------------------------------------- problems
 
 pub fn check_failed(why: &str) -> Problem { problem("업데이트 확인 실패", why.into()) }
@@ -139,6 +150,8 @@ pub fn setup_failed(why: &str) -> Problem { problem("광고 칸 비우기 실패
 pub fn port_busy(who: &str) -> Problem { problem("443 포트 사용 중", format!("다른 프로그램이 443 포트를 쓰고 있습니다.\n{who}")) }
 /// macOS: as `other_copy_running`, but where it runs is unknown (not an app bundle).
 pub fn other_copy_unknown(name: &str) -> Problem { problem("다른 곳에서 실행 중", format!("{name} 켜져 있어 이 앱을 켤 수 없습니다.\n그 앱을 끄고 다시 실행해 주세요.")) }
+/// Windows: as `not_responding`, but which process it is isn't known.
+pub fn not_responding_unknown() -> Problem { problem("TalkNap이 응답하지 않음", "작업 관리자에서 TalkNap을 끝내고\n다시 실행해 주세요.".into()) }
 pub fn failed(why: &str) -> Problem { problem("오류", why.into()) }
 pub fn uninstall_incomplete(left: &str) -> Problem { problem("제거 중 오류", format!("일부를 정리하지 못했습니다.\n{left}")) }
 pub fn move_failed(folder: &str) -> Problem { problem("옮기기 실패", format!("{folder}에 직접 끌어다 놓아 주세요.")) }

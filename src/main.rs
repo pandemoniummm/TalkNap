@@ -53,10 +53,15 @@ fn main() {
             }
             return;
         }
-        let Some(_instance) = platform::single_instance() else {
-            // Started again by hand: the running copy answers (asks to set up, or says it runs). Not at sign-in.
-            if !has("--run") { platform::signal_running(); }
-            return;
+        let _instance = match platform::single_instance() {
+            Some(i) => i,
+            // Started again by hand: the running copy answers (asks to set up, or says it runs), or, when it can't
+            // (frozen), this one offers to stop it and runs instead. Not at sign-in.
+            None if !has("--run") && platform::started_again() => {
+                let Some(i) = platform::single_instance() else { return };
+                i
+            }
+            None => return,
         };
         platform::cleanup_update_temp();
         ui::run(has("--run"));
