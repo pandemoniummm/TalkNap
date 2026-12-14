@@ -66,10 +66,15 @@ fn main() {
         let _ = quiet;
         if platform::offer_move_to_applications() { return; }
         platform::migrate_old();
-        let Some(_lock) = platform::single_instance() else {
-            // Started again from another place or with `open -n`: the running copy answers. Not at sign-in.
-            if !has("--run") { platform::signal_running(); }
-            return;
+        let _lock = match platform::single_instance() {
+            Some(l) => l,
+            // Started again from another place or with `open -n`: the running copy answers, or, when it can't (the
+            // old app, or one that hangs), this one offers to stop it and runs instead. Not at sign-in.
+            None if !has("--run") && platform::started_again() => {
+                let Some(l) = platform::single_instance() else { return };
+                l
+            }
+            None => return,
         };
         ui::run(has("--run"));
     }

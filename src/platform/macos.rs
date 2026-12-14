@@ -434,13 +434,69 @@ fn copy_running() -> bool {
 /// exited (remove_old_apps: SIGTERM, up to 5 s, then SIGKILL, up to 2 s). The old lock, when there is one, is held
 /// as well, so a KakaoAdHide started later quits.
 pub fn single_instance() -> Option<std::fs::File> {
-    if let Some(old) = open_old_lock() {
-        if !lock(&old) { return None; }
-        std::mem::forget(old);   // kept locked for the life of the process
-    }
+    let old = open_old_lock();
+    if old.as_ref().is_some_and(|o| !lock(o)) { return None; }
     let _ = std::fs::create_dir_all(data_dir());
     let f = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(data_dir().join("lock")).ok()?;
-    lock(&f).then_some(f)
+    if !lock(&f) { return None; }   // `old` is closed here, unlocked: started_again looks at who holds it
+    std::mem::forget(old);   // kept locked for the life of the process
+    Some(f)
+}
+
+/// Started by hand while another copy holds the lock (#18). A TalkNap that answers (`signal_running`) says on
+/// screen that it runs. The old KakaoAdHide never answers, nor does a TalkNap that hangs or predates the answer
+/// (2.7.0): then this copy offers to stop it, or says where it runs. True once it was stopped: take the lock again.
+pub fn started_again() -> bool {
+    let (name, bundle_id, running): (&str, &str, fn() -> bool) = if copy_running() {
+        let before = answered_at();
+        signal_running();
+        if wait_answer(&before) { return false; }
+        ("TalkNap이", BUNDLE_ID, copy_running)
+    } else if old_copy_running() {
+        ("KakaoAdHide가", OLD_BUNDLE_ID, old_copy_running)
+    } else {
+        return true;   // it has just quit
+    };
+    let Some(app) = running_app(bundle_id) else {
+        crate::ui::error(&crate::notices::other_copy_unknown(name));
+        return false;
+    };
+    if !crate::ui::ask(&crate::notices::other_copy_running(name, &app.display().to_string())) { return false; }
+    stop_app(&app, running);
+    !running()
+}
+
+/// The running copy touches this file when it's told it was started again, so the new copy knows it answered.
+fn answered_path() -> PathBuf { data_dir().join("answered") }
+
+fn answered_at() -> Option<std::time::SystemTime> { std::fs::metadata(answered_path()).and_then(|m| m.modified()).ok() }
+
+/// Waits up to 3 s for the running copy to answer (`answered_path` changes).
+fn wait_answer(before: &Option<std::time::SystemTime>) -> bool {
+    for _ in 0..30 {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        let now = answered_at();
+        if now.is_some() && now != *before { return true; }
+    }
+    false
+}
+
+/// Where another running process with `bundle_id` was started from: its .app (None for a bare binary).
+fn running_app(bundle_id: &str) -> Option<PathBuf> {
+    use objc2_app_kit::NSRunningApplication;
+    use objc2_foundation::NSString;
+    extern "C" { fn proc_pidpath(pid: i32, buf: *mut u8, size: u32) -> i32; }
+    let me = std::process::id() as i32;
+    NSRunningApplication::runningApplicationsWithBundleIdentifier(&NSString::from_str(bundle_id)).iter()
+        .map(|a| a.processIdentifier())
+        .filter(|&pid| pid != me)
+        .find_map(|pid| {
+            let mut buf = [0u8; 4096];
+            let n = unsafe { proc_pidpath(pid, buf.as_mut_ptr(), buf.len() as u32) };
+            let exe = PathBuf::from(String::from_utf8_lossy(buf.get(..usize::try_from(n).ok()?)?).into_owned());
+            let app = exe.parent()?.parent()?.parent()?.to_path_buf();
+            app.extension().is_some_and(|e| e == "app").then_some(app)
+        })
 }
 
 // ---------------------------------------------------------------- started again
@@ -471,6 +527,7 @@ static ON_SHOW: std::sync::OnceLock<std::sync::Mutex<Box<dyn Fn() + Send>>> = st
 pub fn watch_show_event(on_show: impl Fn() + Send + 'static) {
     extern "C" fn shown(_: *const std::ffi::c_void, _: *const std::ffi::c_void, _: *const std::ffi::c_void,
                         _: *const std::ffi::c_void, _: *const std::ffi::c_void) {
+        let _ = std::fs::write(answered_path(), b"");   // tells the new copy this one answered (started_again)
         if let Some(f) = ON_SHOW.get().and_then(|m| m.lock().ok()) { f(); }
     }
     if ON_SHOW.set(std::sync::Mutex::new(Box::new(on_show))).is_err() { return; }
