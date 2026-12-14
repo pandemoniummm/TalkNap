@@ -11,6 +11,11 @@ publish = false
 name = "TalkNap"
 path = "src/main.rs"
 
+[features]
+# Update rehearsal builds, never released: feeds and downloads from a local server and only the test key
+# (docs/development.md, "업데이트 리허설").
+test-feed = []
+
 [dependencies]
 # One crypto backend for everything (TLS, certificate generation, update signature checks).
 ring = "0.17"
