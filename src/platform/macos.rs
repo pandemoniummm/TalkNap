@@ -200,7 +200,12 @@ pub fn offer_move_to_applications() -> bool {
     let folder = if is_writable(system) { system.to_path_buf() } else { home().join("Applications") };
     let dest = folder.join(APP_NAME);
     let _ = std::fs::create_dir_all(&folder);
-    if dest.exists() { let _ = Command::new("/bin/rm").arg("-rf").arg(&dest).status(); }
+    if dest.exists() {
+        // the copy there may be running (an older version): stop it first, or the copy opened below finds its
+        // lock and only tells it "already running" while it goes on from the removed files (#18)
+        stop_app(&dest, copy_running);
+        let _ = Command::new("/bin/rm").arg("-rf").arg(&dest).status();
+    }
     let copied = Command::new("/usr/bin/ditto").arg(&here).arg(&dest).status().map(|s| s.success()).unwrap_or(false);
     if !copied { crate::ui::error(&crate::notices::move_failed(&folder.display().to_string())); return false; }
     Command::new("/usr/bin/open").arg("-n").arg(&dest).spawn().is_ok()
@@ -320,24 +325,29 @@ fn remove_old_apps(running: &Path) {
     for folder in [PathBuf::from("/Applications"), home().join("Applications")] {
         let app = folder.join(OLD_APP_NAME);
         if !app.is_absolute() || app.as_path() == running || !app.is_dir() || !is_old_app(&bundle_id_of(&app)) { continue; }
-        let pattern = format!("^{}/Contents/MacOS/", regex_escape(&app.display().to_string()));
-        let pkill = |signal: &str| Command::new("/usr/bin/pkill").args([signal, "-f", pattern.as_str()])
-            .stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null())
-            .status().map(|s| s.success()).unwrap_or(false);
-        // wait until it has exited (its lock released, port 443 free) before moving its data and starting our
-        // server: up to 5 s after SIGTERM, then SIGKILL and up to 2 s more
-        if pkill("-TERM") && !wait_old_exit(50) && pkill("-KILL") { wait_old_exit(20); }
+        stop_app(&app, old_copy_running);
         let _ = std::fs::remove_dir_all(&app);
     }
 }
 
-/// Waits (`tries` × 100 ms at most) until no KakaoAdHide holds its lock. True once none does.
-fn wait_old_exit(tries: u32) -> bool {
+/// Stops the copy running from `app`, if any, and waits until it has exited (`running` false: its lock released,
+/// port 443 free) before its files are removed or another copy starts: up to 5 s after SIGTERM, then SIGKILL and
+/// up to 2 s more.
+fn stop_app(app: &Path, running: fn() -> bool) {
+    let pattern = format!("^{}/Contents/MacOS/", regex_escape(&app.display().to_string()));
+    let pkill = |signal: &str| Command::new("/usr/bin/pkill").args([signal, "-f", pattern.as_str()])
+        .stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null())
+        .status().map(|s| s.success()).unwrap_or(false);
+    if pkill("-TERM") && !wait_exit(running, 50) && pkill("-KILL") { wait_exit(running, 20); }
+}
+
+/// Waits (`tries` × 100 ms at most) until `running` is false. True once it is.
+fn wait_exit(running: fn() -> bool, tries: u32) -> bool {
     for _ in 0..tries {
-        if !old_copy_running() { return true; }
+        if !running() { return true; }
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
-    !old_copy_running()
+    !running()
 }
 
 /// `s` as a literal in an extended regular expression (pkill -f).
@@ -411,6 +421,11 @@ fn open_old_lock() -> Option<std::fs::File> {
 
 /// A KakaoAdHide is running (holds its lock).
 fn old_copy_running() -> bool { open_old_lock().is_some_and(|f| !lock(&f)) }
+
+/// Whether a TalkNap (another process: this one hasn't taken the lock yet) holds our lock.
+fn copy_running() -> bool {
+    std::fs::File::open(data_dir().join("lock")).is_ok_and(|f| !lock(&f))
+}
 
 /// Held for the life of the process: a second instance finds it locked and quits. A running KakaoAdHide counts as
 /// a first instance too (it serves the blank ad on port 443 with its own certificate): then this one quits, as a
