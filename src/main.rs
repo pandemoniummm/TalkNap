@@ -66,7 +66,11 @@ fn main() {
         let _ = quiet;
         if platform::offer_move_to_applications() { return; }
         platform::migrate_old();
-        let Some(_lock) = platform::single_instance() else { return };
+        let Some(_lock) = platform::single_instance() else {
+            // Started again from another place or with `open -n`: the running copy answers. Not at sign-in.
+            if !has("--run") { platform::signal_running(); }
+            return;
+        };
         ui::run(has("--run"));
     }
 }
