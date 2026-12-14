@@ -58,7 +58,7 @@ enum UserEvent {
     #[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
     Reroute,
     /// The app was started again while this copy runs.
-    #[cfg_attr(not(windows), allow(dead_code))]
+    #[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
     Reopened,
 }
 
@@ -336,7 +336,7 @@ impl App {
         #[cfg(any(windows, target_os = "macos"))]
         {
             let p = self.proxy.clone();
-            let shown = platform::notify(&n.title, &n.body, &[(notices::SET_UP_AGAIN, "setup"), (notices::LATER, "later")],
+            let shown = platform::notify(&n.title, &n.body, notices::SET_UP_AGAIN_BUTTONS,
                 Some(Box::new(move |id| {
                     if id.as_deref() != Some("later") { let _ = p.send_event(UserEvent::Reroute); }
                 })));
@@ -374,7 +374,7 @@ impl App {
                     {
                         let p = self.proxy.clone();
                         let n = notices::new_version(&f.version);
-                        let shown = platform::notify(&n.title, &n.body, &[(notices::UPDATE, "update"), (notices::LATER, "later")],
+                        let shown = platform::notify(&n.title, &n.body, notices::UPDATE_BUTTONS,
                             Some(Box::new(move |id| {
                                 if id.as_deref() != Some("later") { let _ = p.send_event(UserEvent::InstallUpdate); }
                             })));
@@ -485,7 +485,7 @@ fn start_timers(proxy: &EventLoopProxy<UserEvent>) {
             let _ = p.send_event(UserEvent::RouteCheck);
         }
     });
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     {
         let k = kick.clone();
         platform::watch_hosts(move || { let _ = k.send(KICK_HOSTS); });
@@ -505,9 +505,9 @@ fn start_timers(proxy: &EventLoopProxy<UserEvent>) {
     });
 }
 
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 const KICK_HOSTS: &str = "hosts folder changed";
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 const KICK_NETWORK: &str = "network changed";
 const KICK_WOKE: &str = "woke from sleep";
 const KICK_TIMER: &str = "10-minute check";
@@ -541,6 +541,9 @@ pub fn run(at_sign_in: bool) -> ! {
     {
         let p = proxy.clone();
         platform::watch_quit_event(move || { let _ = p.send_event(UserEvent::Quit); std::thread::sleep(Duration::from_secs(3)); std::process::exit(0); });
+    }
+    #[cfg(any(windows, target_os = "macos"))]
+    {
         let p = proxy.clone();
         platform::watch_show_event(move || { let _ = p.send_event(UserEvent::Reopened); });
     }
@@ -563,6 +566,13 @@ pub fn run(at_sign_in: bool) -> ! {
             #[cfg(any(windows, target_os = "macos"))]
             Event::UserEvent(UserEvent::Reroute) => { app.reroute(); false }
             Event::UserEvent(UserEvent::Reopened) => { app.reopened(); false }
+            // TalkNap.app opened again from Finder, Launchpad or Spotlight (no second process on macOS)
+            #[cfg(target_os = "macos")]
+            Event::Reopen { .. } => {
+                // clicking one of our notifications brings the app forward with a reopen too: not started again
+                if !platform::reopen_from_notification() { app.reopened(); }
+                false
+            }
             Event::UserEvent(UserEvent::Quit) => true,
             Event::UserEvent(UserEvent::RouteCheck) => { app.route_check(); false }
             Event::UserEvent(UserEvent::TimerCheck) => { if updater::enabled() { app.check_updates(false); } false }

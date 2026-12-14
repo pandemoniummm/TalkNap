@@ -428,6 +428,54 @@ pub fn single_instance() -> Option<std::fs::File> {
     lock(&f).then_some(f)
 }
 
+// ---------------------------------------------------------------- started again
+//
+// Opening TalkNap.app again from Finder, Launchpad or Spotlight while it runs starts no second process: macOS
+// tells the running one, which tao gives as Event::Reopen. A copy started from another place (the disk image,
+// Downloads) or with `open -n` is a second process: it can't take the lock and tells the running copy with a
+// distributed notification instead.
+
+/// The distributed notification a second copy posts (`signal_running`) and the running copy waits for.
+const SHOW_NOTIFICATION: &str = "io.github.pandemoniummm.TalkNap.show";
+
+#[link(name = "CoreFoundation", kind = "framework")]
+extern "C" {
+    fn CFNotificationCenterGetDistributedCenter() -> *const std::ffi::c_void;
+    fn CFNotificationCenterAddObserver(center: *const std::ffi::c_void, observer: *const std::ffi::c_void,
+        callback: extern "C" fn(*const std::ffi::c_void, *const std::ffi::c_void, *const std::ffi::c_void, *const std::ffi::c_void, *const std::ffi::c_void),
+        name: *const std::ffi::c_void, object: *const std::ffi::c_void, behavior: isize);
+    fn CFNotificationCenterPostNotification(center: *const std::ffi::c_void, name: *const std::ffi::c_void,
+        object: *const std::ffi::c_void, user_info: *const std::ffi::c_void, deliver_immediately: u8);
+}
+
+/// What `watch_show_event` was given, called from the main run loop.
+static ON_SHOW: std::sync::OnceLock<std::sync::Mutex<Box<dyn Fn() + Send>>> = std::sync::OnceLock::new();
+
+/// Calls `on_show` each time another copy is started while this one runs (`signal_running`). Call on the main
+/// thread before the event loop runs: the notification comes on the main run loop.
+pub fn watch_show_event(on_show: impl Fn() + Send + 'static) {
+    extern "C" fn shown(_: *const std::ffi::c_void, _: *const std::ffi::c_void, _: *const std::ffi::c_void,
+                        _: *const std::ffi::c_void, _: *const std::ffi::c_void) {
+        if let Some(f) = ON_SHOW.get().and_then(|m| m.lock().ok()) { f(); }
+    }
+    if ON_SHOW.set(std::sync::Mutex::new(Box::new(on_show))).is_err() { return; }
+    const DELIVER_IMMEDIATELY: isize = 4;   // CFNotificationSuspensionBehaviorDeliverImmediately
+    let name = objc2_foundation::NSString::from_str(SHOW_NOTIFICATION);
+    unsafe {
+        CFNotificationCenterAddObserver(CFNotificationCenterGetDistributedCenter(), std::ptr::null(), shown,
+            objc2::rc::Retained::as_ptr(&name).cast(), std::ptr::null(), DELIVER_IMMEDIATELY);
+    }
+}
+
+/// Tells the running copy that the app was started again (it answers on screen).
+pub fn signal_running() {
+    let name = objc2_foundation::NSString::from_str(SHOW_NOTIFICATION);
+    unsafe {
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDistributedCenter(),
+            objc2::rc::Retained::as_ptr(&name).cast(), std::ptr::null(), std::ptr::null(), 1);
+    }
+}
+
 pub fn open_url(url: &str) { let _ = Command::new("/usr/bin/open").arg(url).spawn(); }
 
 // ---------------------------------------------------------------- first run, uninstall
@@ -640,6 +688,86 @@ pub fn watch_kakao_active() {
     });
 }
 
+// ---------------------------------------------------------------- hosts file and network changes
+
+/// Calls `on_change` (from a background thread) shortly after the hosts file is written, replaced, renamed or
+/// removed (editors and security tools may swap the file rather than write it). A kqueue watch on the file:
+/// after it was replaced or removed, the new file is watched (looked for every 5 s while there is none).
+pub fn watch_hosts(on_change: impl Fn() + Send + 'static) {
+    watch_file(PathBuf::from(hosts::HOSTS_PATH), std::time::Duration::from_secs(2), on_change);
+}
+
+/// `watch_hosts` for any file: `on_change` comes `settle` after the first event of a change.
+fn watch_file(path: PathBuf, settle: std::time::Duration, on_change: impl Fn() + Send + 'static) {
+    use std::os::fd::AsRawFd;
+    use std::os::unix::fs::OpenOptionsExt;
+    #[repr(C)]
+    struct KEvent { ident: usize, filter: i16, flags: u16, fflags: u32, data: isize, udata: *mut std::ffi::c_void }
+    #[repr(C)]
+    struct Timespec { sec: isize, nsec: isize }
+    extern "C" {
+        fn kqueue() -> i32;
+        fn kevent(kq: i32, changes: *const KEvent, nchanges: i32, events: *mut KEvent, nevents: i32, timeout: *const Timespec) -> i32;
+    }
+    const O_EVTONLY: i32 = 0x8000;   // watch only: doesn't keep the volume from unmounting
+    const EVFILT_VNODE: i16 = -4;
+    const EV_ADD: u16 = 0x1; const EV_CLEAR: u16 = 0x20;
+    const NOTE_DELETE: u32 = 0x1; const NOTE_WRITE: u32 = 0x2; const NOTE_EXTEND: u32 = 0x4; const NOTE_ATTRIB: u32 = 0x8;
+    const NOTE_RENAME: u32 = 0x20; const NOTE_REVOKE: u32 = 0x40;
+    const GONE: u32 = NOTE_DELETE | NOTE_RENAME | NOTE_REVOKE;
+    let kq = unsafe { kqueue() };
+    if kq < 0 { return; }
+    std::thread::spawn(move || loop {
+        let Ok(file) = std::fs::OpenOptions::new().read(true).custom_flags(O_EVTONLY).open(&path) else {
+            std::thread::sleep(std::time::Duration::from_secs(5));
+            continue;
+        };
+        let watch = KEvent {
+            ident: file.as_raw_fd() as usize, filter: EVFILT_VNODE, flags: EV_ADD | EV_CLEAR,
+            fflags: NOTE_DELETE | NOTE_WRITE | NOTE_EXTEND | NOTE_ATTRIB | NOTE_RENAME | NOTE_REVOKE, data: 0, udata: std::ptr::null_mut(),
+        };
+        if unsafe { kevent(kq, &watch, 1, std::ptr::null_mut(), 0, std::ptr::null()) } < 0 { return; }
+        loop {
+            let mut ev = KEvent { ident: 0, filter: 0, flags: 0, fflags: 0, data: 0, udata: std::ptr::null_mut() };
+            if unsafe { kevent(kq, std::ptr::null(), 0, &mut ev, 1, std::ptr::null()) } <= 0 { continue; }
+            // one change is often several events: let the writer finish, then look once
+            std::thread::sleep(settle);
+            let mut gone = ev.fflags & GONE != 0;
+            let now = Timespec { sec: 0, nsec: 0 };
+            while unsafe { kevent(kq, std::ptr::null(), 0, &mut ev, 1, &now) } > 0 { gone |= ev.fflags & GONE != 0; }
+            on_change();
+            if gone { break; }   // closing the file below drops its watch; the new file is watched next
+        }
+        drop(file);
+    });
+}
+
+/// Calls `on_change` (from a background thread) when a network address comes or goes, e.g. joining another
+/// network or a VPN connecting, which may put its own name resolution in front of the hosts file. Read from a
+/// routing socket; route and neighbour updates, which come all the time, are left out.
+pub fn watch_network(on_change: impl Fn() + Send + Sync + 'static) {
+    extern "C" {
+        fn socket(domain: i32, kind: i32, protocol: i32) -> i32;
+        fn read(fd: i32, buf: *mut std::ffi::c_void, len: usize) -> isize;
+    }
+    const PF_ROUTE: i32 = 17; const SOCK_RAW: i32 = 3;
+    let fd = unsafe { socket(PF_ROUTE, SOCK_RAW, 0) };
+    if fd < 0 { return; }
+    std::thread::spawn(move || {
+        let mut buf = vec![0u8; 4096];
+        loop {
+            let n = unsafe { read(fd, buf.as_mut_ptr().cast(), buf.len()) };
+            if n < 0 && std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted { continue; }
+            if n <= 0 { return; }
+            if address_changed(&buf[..n as usize]) { on_change(); }
+        }
+    });
+}
+
+/// Whether a routing socket message says an address was added or removed (rt_msghdr: length u16, version u8,
+/// type u8, …; RTM_NEWADDR 0xc, RTM_DELADDR 0xd).
+fn address_changed(msg: &[u8]) -> bool { matches!(msg.get(3), Some(0xc | 0xd)) }
+
 /// Whether KakaoTalk's frontmost window is its main window. True when that can't be told (the blank ad hasn't
 /// said its width yet, or KakaoTalk shows no window), so the button then just follows the active app.
 fn main_window_in_front(pid: i32) -> bool {
@@ -694,6 +822,15 @@ mod notify {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     /// What to do when a shown notification (by request id) or one of its buttons is clicked.
     static CLICKS: Mutex<Option<HashMap<String, OnClick>>> = Mutex::new(None);
+    /// When the user last answered one of our notifications (clicked it, a button, or closed it).
+    static LAST_RESPONSE: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+
+    /// Whether a notification was answered within the last second. Clicking one makes macOS bring the app
+    /// forward with a reopen event right after the answer (24-29 ms later, measured): that isn't the app started
+    /// again.
+    pub fn just_answered() -> bool {
+        LAST_RESPONSE.lock().ok().and_then(|t| *t).is_some_and(|t| t.elapsed() < Duration::from_secs(1))
+    }
 
     define_class!(
         #[unsafe(super(NSObject))]
@@ -714,6 +851,7 @@ mod notify {
             fn did_receive(&self, _c: &UNUserNotificationCenter, response: &UNNotificationResponse, done: &block2::DynBlock<dyn Fn()>) {
                 let id = response.notification().request().identifier().to_string();
                 let action = response.actionIdentifier().to_string();
+                if let Ok(mut t) = LAST_RESPONSE.lock() { *t = Some(std::time::Instant::now()); }
                 let f = CLICKS.lock().ok().and_then(|mut g| g.as_mut().and_then(|m| m.remove(&id)));
                 if let Some(f) = f {
                     let default = unsafe { UNNotificationDefaultActionIdentifier }.to_string();
@@ -727,20 +865,22 @@ mod notify {
     /// Notification Center needs an app bundle: false when run from a bare binary (cargo run, tests).
     fn in_bundle() -> bool { NSBundle::mainBundle().bundleIdentifier().is_some() }
 
-    /// Asks for permission (macOS asks the user once) and registers `buttons` as the one set of notification
-    /// buttons this app uses. Call once at start, on the main thread.
-    pub fn register(buttons: &[(&str, &str)]) {
+    /// Asks for permission (macOS asks the user once) and registers the sets of notification buttons this app
+    /// uses: a notification shows buttons only when its set was registered. Call once at start, on the main thread.
+    pub fn register(sets: &[&[(&str, &str)]]) {
         if !in_bundle() { return; }
         let center = UNUserNotificationCenter::currentNotificationCenter();
         let delegate: Retained<Delegate> = unsafe { msg_send![Delegate::alloc(), init] };
         center.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
         std::mem::forget(delegate);   // the center holds its delegate weakly: kept for the app's lifetime
-        let actions: Vec<Retained<UNNotificationAction>> = buttons.iter().map(|(label, id)| {
-            UNNotificationAction::actionWithIdentifier_title_options(&NSString::from_str(id), &NSString::from_str(label), UNNotificationActionOptions::empty())
+        let categories: Vec<Retained<UNNotificationCategory>> = sets.iter().map(|buttons| {
+            let actions: Vec<Retained<UNNotificationAction>> = buttons.iter().map(|(label, id)| {
+                UNNotificationAction::actionWithIdentifier_title_options(&NSString::from_str(id), &NSString::from_str(label), UNNotificationActionOptions::empty())
+            }).collect();
+            UNNotificationCategory::categoryWithIdentifier_actions_intentIdentifiers_options(
+                &NSString::from_str(&category_id(buttons)), &NSArray::from_retained_slice(&actions), &NSArray::new(), UNNotificationCategoryOptions::empty())
         }).collect();
-        let category = UNNotificationCategory::categoryWithIdentifier_actions_intentIdentifiers_options(
-            &NSString::from_str(&category_id(buttons)), &NSArray::from_retained_slice(&actions), &NSArray::new(), UNNotificationCategoryOptions::empty());
-        center.setNotificationCategories(&NSSet::from_retained_slice(&[category]));
+        center.setNotificationCategories(&NSSet::from_retained_slice(&categories));
         let answered = block2::RcBlock::new(|_granted: Bool, _e: *mut NSError| {});
         center.requestAuthorizationWithOptions_completionHandler(UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound, &answered);
     }
@@ -758,12 +898,12 @@ mod notify {
         rx.recv_timeout(Duration::from_secs(1)).unwrap_or(false)
     }
 
-    fn category_id(buttons: &[(&str, &str)]) -> String {
+    pub(super) fn category_id(buttons: &[(&str, &str)]) -> String {
         buttons.iter().map(|(_, id)| *id).collect::<Vec<_>>().join("-")
     }
 
     /// Shows a notification; false when it wouldn't show (not allowed, not answered yet, or alerts turned off),
-    /// so the caller shows a dialog instead. `buttons` must be the set given to `register` (or empty).
+    /// so the caller shows a dialog instead. `buttons` must be one of the sets given to `register` (or empty).
     pub fn show(title: &str, text: &str, buttons: &[(&str, &str)], on_click: Option<OnClick>) -> bool {
         if !in_bundle() || !alerts_on() { return false; }
         let content = UNMutableNotificationContent::new();
@@ -780,14 +920,19 @@ mod notify {
     }
 }
 
-/// Registers the app for notifications (macOS asks the user once) with the update notification's buttons.
+/// Whether macOS's reopen event (tao's Event::Reopen) came from clicking one of our notifications rather than
+/// the app being opened again.
+pub fn reopen_from_notification() -> bool { notify::just_answered() }
+
+/// Registers the app for notifications (macOS asks the user once) with every set of notification buttons.
 pub fn register_notifications() {
-    notify::register(&[(crate::notices::UPDATE, "update"), (crate::notices::LATER, "later")]);
+    notify::register(crate::notices::BUTTON_SETS);
 }
 
 /// Shows a notification in Notification Center: `title`, then `text`. `on_click` gets the clicked button's id,
 /// or None for the notification itself. False if it can't be shown (not allowed): show a dialog then.
 pub fn notify(title: &str, text: &str, buttons: &[(&str, &str)], on_click: Option<Box<dyn Fn(Option<String>) + Send>>) -> bool {
+    debug_assert!(buttons.is_empty() || crate::notices::BUTTON_SETS.contains(&buttons), "buttons not registered: {buttons:?}");
     notify::show(title, text, buttons, on_click)
 }
 
@@ -806,6 +951,50 @@ mod tests {
                        SHA-1 hash: \n";
         assert_eq!(sha1_hashes(listing), ["A94A8FE5CCB19BA61C4C0873D391E987982FBBD3", "356A192B7913B04C54574D18C28D46E6395428AB"]);
         assert!(sha1_hashes("").is_empty());
+    }
+
+    // The hosts watch, on a throwaway file: written in place (as `set_hosts` does), replaced by a rename (as
+    // editors do), then the new file written.
+    #[test]
+    fn file_watch_sees_writes_and_replacements() {
+        use std::sync::mpsc;
+        use std::time::Duration;
+        let dir = std::env::temp_dir().join(format!("talknap-watch-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("hosts");
+        std::fs::write(&file, "1").unwrap();
+        let (tx, rx) = mpsc::channel();
+        watch_file(file.clone(), Duration::from_millis(100), move || { let _ = tx.send(()); });
+        std::thread::sleep(Duration::from_millis(200));
+        let changed = || rx.recv_timeout(Duration::from_secs(3)).is_ok();
+        std::fs::write(&file, "2").unwrap();
+        assert!(changed(), "written in place");
+        std::fs::write(dir.join("hosts.new"), "3").unwrap();
+        std::fs::rename(dir.join("hosts.new"), &file).unwrap();
+        assert!(changed(), "replaced");
+        std::thread::sleep(Duration::from_millis(200));
+        std::fs::write(&file, "4").unwrap();
+        assert!(changed(), "the new file written");
+        assert!(rx.recv_timeout(Duration::from_millis(500)).is_err(), "one call per change");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // Each set of notification buttons is its own category (#31: a set that isn't registered shows no buttons).
+    #[test]
+    fn button_sets_are_separate_categories() {
+        let ids: Vec<String> = crate::notices::BUTTON_SETS.iter().map(|s| notify::category_id(s)).collect();
+        assert_eq!(ids, ["update-later", "setup-later"]);
+    }
+
+    #[test]
+    fn only_address_messages_count_as_network_changes() {
+        // rt_msghdr: length (2 bytes), version 5, type
+        assert!(address_changed(&[0x60, 0, 5, 0xc]));    // RTM_NEWADDR
+        assert!(address_changed(&[0x60, 0, 5, 0xd]));    // RTM_DELADDR
+        assert!(!address_changed(&[0x60, 0, 5, 0x1]));   // RTM_ADD (a route)
+        assert!(!address_changed(&[0x60, 0, 5, 0xe]));   // RTM_IFINFO
+        assert!(!address_changed(&[0x60, 0]));
     }
 
     // The swap script, against throwaway folders: replaces the app after the given process has exited.

@@ -31,6 +31,12 @@ pub const LATER: &str = "나중에";
 /// Shown with `SET_UP_AGAIN` / `LATER`; the notification itself or `SET_UP_AGAIN` sets the hosts file up again.
 pub fn unrouted() -> Notice { notice("광고 차단이 풀렸습니다", "hosts 파일이 바뀌어 광고가 다시 보일 수 있습니다\n누르면 다시 비웁니다(관리자 권한 필요)".into()) }
 pub const SET_UP_AGAIN: &str = "다시 비우기";
+/// The buttons of `new_version` and of `unrouted`: (label, id).
+pub const UPDATE_BUTTONS: &[(&str, &str)] = &[(UPDATE, "update"), (LATER, "later")];
+pub const SET_UP_AGAIN_BUTTONS: &[(&str, &str)] = &[(SET_UP_AGAIN, "setup"), (LATER, "later")];
+/// Every set of notification buttons. macOS shows only the sets registered at start (#31): a notification with
+/// another set comes without buttons.
+pub const BUTTON_SETS: &[&[(&str, &str)]] = &[UPDATE_BUTTONS, SET_UP_AGAIN_BUTTONS];
 pub fn up_to_date() -> Notice { notice("최신 버전", format!("TalkNap {VERSION}")) }
 pub fn installed() -> Notice { notice("설치 완료", "로그인하면 함께 켜집니다\n메뉴: 카카오톡 빈 칸 왼쪽 버튼".into()) }
 /// Started again while running (set up): the running copy says so instead of nothing happening.
