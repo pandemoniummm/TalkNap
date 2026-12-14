@@ -9,6 +9,7 @@
 //   KakaoAdHide --verify-feed <next-*.json> <package>     used by the release workflow (default entry = this version)
 //   KakaoAdHide --verify-update <next-*.json> <package>   the same checks on the entry this version would take (this version or newer)
 //   KakaoAdHide --version
+//   TalkNap --swap-app <a> <b>  macOS: swaps two folders in one step; the update's swap script runs it (keep it)
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 use talknap::*;
@@ -41,6 +42,14 @@ fn main() {
             let r = platform::uninstall(quiet);
             std::process::exit(if r.is_ok() { 0 } else { 1 });
         }
+    }
+    #[cfg(target_os = "macos")]
+    if let Some(i) = args.iter().position(|a| a == "--swap-app") {
+        let ok = match (args.get(i + 1), args.get(i + 2)) {
+            (Some(a), Some(b)) => platform::swap_apps(std::path::Path::new(a), std::path::Path::new(b)).is_ok(),
+            _ => false,
+        };
+        std::process::exit(if ok { 0 } else { 1 });
     }
     if has("--update") { std::process::exit(update_now(quiet)); }
 

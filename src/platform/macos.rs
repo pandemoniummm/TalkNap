@@ -673,17 +673,33 @@ dir="$(dirname "$dst")"; name="$(basename "$dst")"
 staged="$dir/.$name.update-$$"; previous="$dir/.$name.previous-$$"
 ok=0
 if /usr/bin/ditto "$src" "$staged"; then
-  if [ ! -e "$dst" ] || /bin/mv "$dst" "$previous"; then
+  # one step where the volume can (APFS): the app's place is never empty, even if the power goes now (#19)
+  if [ -d "$dst" ] && "$staged/Contents/MacOS/TalkNap" --swap-app "$staged" "$dst" </dev/null >/dev/null 2>&1; then ok=1
+  elif [ ! -e "$dst" ] || /bin/mv "$dst" "$previous"; then
     if /bin/mv "$staged" "$dst"; then ok=1; /bin/rm -rf "$previous"
     elif [ -e "$previous" ]; then /bin/mv "$previous" "$dst"; fi
   fi
 fi
-/bin/rm -rf "$staged"
+/bin/rm -rf "$staged"   # after a swap: the old app
 # a copy still running from the old files (update started from the command line) would keep the old version
 /usr/bin/pkill -f "^$dst/Contents/MacOS/" 2>/dev/null && sleep 1
 /usr/bin/open "$dst"
 /bin/rm -rf "$work"
 "#;
+
+/// `--swap-app <a> <b>`: swaps two folders in one step (renamex_np with RENAME_SWAP, APFS), so the installed app's
+/// place is never empty during an update (#19). REPLACE_SCRIPT runs it from the new app, so a later version must
+/// keep the option: an older app's script calls it. An error where the volume can't swap: the script then moves the
+/// two one after the other.
+pub fn swap_apps(a: &Path, b: &Path) -> std::io::Result<()> {
+    use std::os::unix::ffi::OsStrExt;
+    extern "C" { fn renamex_np(from: *const std::ffi::c_char, to: *const std::ffi::c_char, flags: u32) -> i32; }
+    const RENAME_SWAP: u32 = 0x2;
+    let c = |p: &Path| std::ffi::CString::new(p.as_os_str().as_bytes()).map_err(|_| std::io::Error::from(std::io::ErrorKind::InvalidInput));
+    if !a.is_dir() || !b.is_dir() { return Err(std::io::ErrorKind::NotFound.into()); }
+    let (a, b) = (c(a)?, c(b)?);
+    if unsafe { renamex_np(a.as_ptr(), b.as_ptr(), RENAME_SWAP) } == 0 { Ok(()) } else { Err(std::io::Error::last_os_error()) }
+}
 
 /// Downloads, verifies and hands over to a script that swaps the app once this process has exited (restoring
 /// the old one if the swap fails) and opens it. The caller quits on Ok.
@@ -1155,6 +1171,24 @@ mod tests {
         let leftovers: Vec<_> = std::fs::read_dir(dir.join("Applications")).unwrap().flatten().map(|e| e.file_name()).collect();
         assert_eq!(leftovers.len(), 1, "{leftovers:?}");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn swap_apps_swaps_in_place() {
+        let dir = std::env::temp_dir().join(format!("kah-swap-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (a, b) = (dir.join(".X.app.update-1"), dir.join("X.app"));
+        for (d, v) in [(&a, "2"), (&b, "1")] { std::fs::create_dir_all(d).unwrap(); std::fs::write(d.join("v"), v).unwrap(); }
+        swap_apps(&a, &b).unwrap();
+        assert_eq!(std::fs::read_to_string(b.join("v")).unwrap(), "2");
+        assert_eq!(std::fs::read_to_string(a.join("v")).unwrap(), "1");
+        assert!(swap_apps(&dir.join("none"), &b).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn replace_script_calls_the_bundle_executable() {
+        assert!(REPLACE_SCRIPT.contains(&format!("\"$staged/Contents/MacOS/{EXECUTABLE}\" --swap-app ")));
     }
 
     #[test]
