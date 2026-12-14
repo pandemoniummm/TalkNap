@@ -6,6 +6,7 @@
 #   packaging/macos/build.sh                      ad-hoc signed app in target/TalkNap.app (local testing)
 #   packaging/macos/build.sh --dmg                ... plus dist/TalkNap.dmg
 #   packaging/macos/build.sh --version 1.2.0      override VERSION (the release workflow checks it matches the tag)
+#   packaging/macos/build.sh --features test-feed cargo features (test-feed: the update rehearsal, docs/development.md)
 #   packaging/macos/build.sh --sign-p12 ~/.keys/talknap-macos-signing.p12 \
 #                            --sign-password-file ~/.keys/talknap-macos-signing.password
 #                                       sign with the release certificate, "TalkNap Code Signing"
@@ -23,11 +24,13 @@ repo="$(cd "$here/../.." && pwd)"
 version="$(tr -d '[:space:]' < "$repo/VERSION")"
 make_dmg=0
 p12="" ; pw_file=""
+features=()
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --dmg) make_dmg=1 ;;
     --version) version="$2"; shift ;;
+    --features) features=(--features "$2"); shift ;;
     --sign-p12) p12="$2"; shift ;;
     --sign-password-file) pw_file="$2"; shift ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
@@ -86,7 +89,7 @@ cd "$repo"
 bins=()
 for target in aarch64-apple-darwin x86_64-apple-darwin; do
   rustup target list --installed | grep -qx "$target" || rustup target add "$target"
-  TALKNAP_VERSION="$version" MACOSX_DEPLOYMENT_TARGET=11.0 cargo build --release --target "$target"
+  TALKNAP_VERSION="$version" MACOSX_DEPLOYMENT_TARGET=11.0 cargo build --release --target "$target" ${features[@]+"${features[@]}"}
   bins+=("$repo/target/$target/release/TalkNap")
 done
 

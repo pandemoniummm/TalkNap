@@ -58,7 +58,7 @@ Rust 하나로 두 플랫폼을 만듭니다.
 | 트레이 / 메뉴 막대 아이콘 | ✅ | ✅ | |
 | hosts가 풀리면 알림으로 다시 비우기 | ✅ | ✅ | Windows는 hosts 폴더 변경·네트워크 변경·절전 해제 때 바로, macOS는 hosts 파일 변경(kqueue)·주소 변경(라우팅 소켓)·절전 해제 때 바로, 둘 다 10분마다도 확인. 알림이나 [다시 비우기]를 누르면 관리자 권한을 묻고 다시 씀. 권한을 거절하면 "광고 칸 비우기 실패" |
 | 업데이트 확인·설치 | ✅ | ✅ | |
-| 경유 피드(`next-*.json`) | ⏳ | ⏳ | 2.7.1. 앱이 `next-*.json`만 읽고 `below` 경유 규칙을 따름. Windows는 시험 빌드 리허설(2.7.0 → 경유 2.7.1 → 2.7.2, "업데이트 리허설") 통과. 공개 릴리스로 실기 확인 뒤 ✅ |
+| 경유 피드(`next-*.json`) | ⏳ | ⏳ | 2.7.1. 앱이 `next-*.json`만 읽고 `below` 경유 규칙을 따름. Windows·macOS 모두 시험 빌드 리허설(2.7.0 → 경유 2.7.1 → 2.7.2, "업데이트 리허설") 통과. 공개 릴리스로 실기 확인 뒤 ✅ |
 | 새 버전을 알림 버튼으로 묻기 | ✅ | ✅ | 알림이나 [업데이트]를 누르면 바로 설치 |
 | 설치·업데이트 후 TalkNap 다시 실행 | ✅ | ✅ | |
 | 이름이 바뀐 앱(TalkNap)으로 업데이트 | ✅ | ✅ | 2.6.0 앱이 새 피드를 읽고 `TalkNap.exe`·`TalkNap.dmg`를 받음(릴리스 CI가 2.6.0 앱의 `--verify-update`로 증명). Windows(2.7.0, 실기 확인 전): 새 이름으로 설치하며 옛 설치를 옮기고 지움. macOS: dmg의 `TalkNap.app`을 새 번들 ID·새 인증서로 확인하고 `KakaoAdHide.app` 자리를 바꿈 |
@@ -119,7 +119,19 @@ python -m http.server 8765 --bind 127.0.0.1 --directory <서버>
 3. `server.log`의 `update check: … available`과 `started`로 확인합니다.
 4. 끝나면 보통 빌드(`target\release\TalkNap.exe`)를 다시 설치합니다. 시험 빌드는 진짜 업데이트를 받지 못합니다.
 
-macOS도 같은 기능으로 빌드하지만, 받은 앱의 코드 서명을 확인하므로 릴리스 인증서로 서명한 dmg가 필요합니다(맥 세션에서 확인할 일).
+macOS 예(같은 버전들): 받은 앱의 코드 서명을 확인하므로 릴리스 인증서로 서명한 dmg를 씁니다. 서버 폴더는 `releases/latest/download/next-macos.json`, `releases/download/v<버전>/TalkNap.dmg`입니다.
+
+```bash
+export TALKNAP_TEST_FEED=http://127.0.0.1:8765/
+for v in 2.7.0 2.7.1 2.7.2; do   # 버전마다 빌드해 dmg(와 2.7.0은 앱)를 따로 복사
+  packaging/macos/build.sh --version $v --features test-feed --dmg \
+    --sign-p12 ~/.keys/talknap-macos-signing.p12 --sign-password-file ~/.keys/talknap-macos-signing.password
+done
+# via.json: url은 …/releases/download/v2.7.1/TalkNap.dmg
+cargo run --manifest-path tools/feed-sign/Cargo.toml --features test-feed -- next <2.7.2 dmg> 2.7.2 v2.7.2 macos <서버>/releases/latest/download/next-macos.json --via via.json --key-file tools/test-feed/test-key.pk8
+```
+
+시험 2.7.0 앱을 `/Applications`에 설치하고 켭니다. 1분 뒤 `update check: 2.7.1 available`이 남으면 알림의 [업데이트](또는 `/Applications/TalkNap.app/Contents/MacOS/TalkNap --update --quiet`)로 2.7.1, 같은 방법으로 2.7.2로 올라갑니다. 끝나면 보통 빌드를 다시 설치합니다.
 
 ## 릴리스
 
