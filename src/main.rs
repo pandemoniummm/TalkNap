@@ -66,6 +66,7 @@ fn main() {
         let _ = quiet;
         if platform::offer_move_to_applications() { return; }
         platform::migrate_old();
+        platform::remove_update_leftovers();
         let Some(_lock) = platform::single_instance() else {
             // Started again from another place or with `open -n`: the running copy answers. Not at sign-in.
             if !has("--run") { platform::signal_running(); }
