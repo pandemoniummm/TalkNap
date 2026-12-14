@@ -403,6 +403,41 @@ pub fn migrate_old() {
     remove_old_traces();
 }
 
+/// What an interrupted update leaves next to the app (#19): REPLACE_SCRIPT's `.TalkNap.app.update-<pid>` and
+/// `.TalkNap.app.previous-<pid>` (and the same with KakaoAdHide.app, for an update that renamed the app). Hidden, so
+/// nobody would know. Removed at start unless the script that made them (pid in the name) still runs. Only next to
+/// the app installed in Applications.
+pub fn remove_update_leftovers() {
+    let Some(app) = bundle_path().filter(|a| in_applications(a)) else { return };
+    let Some(Ok(entries)) = app.parent().map(std::fs::read_dir) else { return };
+    for e in entries.flatten() {
+        let Some(pid) = e.file_name().to_str().and_then(leftover_pid) else { continue };
+        if pid_alive(pid) { continue; }
+        let path = e.path();
+        if !path.is_absolute() { continue; }
+        let is_dir = std::fs::symlink_metadata(&path).map(|m| m.is_dir()).unwrap_or(false);
+        let _ = if is_dir { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) };
+    }
+}
+
+/// The swap script's pid in the name of what it leaves (`.TalkNap.app.update-123`), None for any other name.
+fn leftover_pid(name: &str) -> Option<i32> {
+    [APP_NAME, OLD_APP_NAME].iter().find_map(|app| {
+        let rest = name.strip_prefix('.')?.strip_prefix(app)?;
+        let pid = rest.strip_prefix(".update-").or_else(|| rest.strip_prefix(".previous-"))?;
+        if pid.is_empty() || !pid.bytes().all(|b| b.is_ascii_digit()) { return None; }
+        pid.parse().ok().filter(|&p| p > 0)
+    })
+}
+
+/// Whether process `pid` exists (also one of another user's: EPERM).
+fn pid_alive(pid: i32) -> bool {
+    extern "C" { fn kill(pid: i32, sig: i32) -> i32; }
+    const EPERM: i32 = 1;
+    let found = unsafe { kill(pid, 0) } == 0;
+    found || std::io::Error::last_os_error().raw_os_error() == Some(EPERM)
+}
+
 /// Takes an exclusive lock on `f` without waiting: false when another process holds it.
 fn lock(f: &std::fs::File) -> bool {
     use std::os::fd::AsRawFd;
@@ -963,6 +998,17 @@ pub fn notify(title: &str, text: &str, buttons: &[(&str, &str)], on_click: Optio
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn update_leftover_names() {
+        assert_eq!(leftover_pid(".TalkNap.app.update-123"), Some(123));
+        assert_eq!(leftover_pid(".TalkNap.app.previous-45"), Some(45));
+        assert_eq!(leftover_pid(".KakaoAdHide.app.update-6"), Some(6));
+        for other in ["TalkNap.app", ".TalkNap.app", ".TalkNap.app.update-", ".TalkNap.app.update-12a", ".TalkNap.app.update-0",
+                      ".TalkNap.app.update--1", ".Other.app.update-12", "TalkNap.app.update-12", ".TalkNap.app.backup-12"] {
+            assert_eq!(leftover_pid(other), None, "{other}");
+        }
+    }
 
     #[test]
     fn sha1_hashes_from_find_certificate_listing() {
