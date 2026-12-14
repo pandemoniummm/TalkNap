@@ -410,7 +410,14 @@ impl App {
             self.start(true);
             self.refresh();
         } else {
-            show(&notices::already_running());
+            // Opened again because the ads came back (#23): offer Set up again, not "already running"
+            let was_unrouted = self.status == Status::NotRouted;
+            self.route_check();
+            if self.status != Status::NotRouted {
+                show(&notices::already_running());
+            } else if was_unrouted {
+                self.tell_unrouted(); // route_check told already when it just found the lines gone
+            }
         }
     }
 
