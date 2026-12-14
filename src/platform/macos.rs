@@ -84,7 +84,7 @@ pub fn trust_certificate(p: &Paths) -> Result<(), String> {
     let ok = Command::new("/usr/bin/security")
         .args(["add-trusted-cert", "-r", "trustRoot", "-p", "ssl", "-k"]).arg(login_keychain()).arg(&p.pem)
         .status().map(|s| s.success()).unwrap_or(false);
-    if ok { Ok(()) } else { Err("인증서를 신뢰하지 않아 설정을 마치지 못했습니다.".into()) }
+    if ok { Ok(()) } else { Err("인증서가 등록되지 않았습니다.\n메뉴에서 '광고 칸 비우기 시작'을 다시 눌러 주세요.".into()) }
 }
 
 pub fn untrust_certificate(p: &Paths) {
