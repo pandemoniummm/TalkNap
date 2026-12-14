@@ -11,7 +11,8 @@ TalkNap(예전 이름 KakaoAdHide): 카카오톡 PC(Windows, macOS) 광고 칸�
 - 커밋·푸시는 사용자가 요청할 때만 합니다.
 - 커밋 메시지는 [Conventional Commits](https://www.conventionalcommits.org/ko/v1.0.0/)를 따르고, 제목과 본문은 한국어로 씁니다. 형식은 `꼬리표(플랫폼): 제목`.
   - 꼬리표: `feat`(새 기능), `fix`(버그·문구 오류), `refactor`(동작은 같고 코드만 정리), `test`(테스트만), `docs`(README·CLAUDE.md·문서), `ci`(워크플로·빌드 스크립트), `chore`(버전 올리기 등 그 밖의 잡일).
-  - 플랫폼: 한쪽만 바꾸면 `(macos)` 또는 `(windows)`(이슈 라벨과 같은 이름), 둘 다면 괄호 없이. 예: `fix(macos): hosts 풀림 알림에 "다시 비우기" 버튼이 보이게`
+  - 플랫폼: 한쪽만 바꾸면 `(macos)` 또는 `(windows)`(이슈 라벨과 같은 이름), 둘 다면 괄호 없이. 예: `fix(macos): hosts 풀림 알림에 "다시 비우기" 버튼이 보이게`(`(mac)`이 아님)
+  - Claude 공동 저자 줄(`Co-Authored-By: Claude …`)은 넣지 않습니다.
 - Claude는 서명 키·인증서(업데이트 서명 키, macOS 코드 서명 인증서와 그 비밀번호)를 풀거나 읽거나 옮기지 않습니다. 키가 필요한 일은 사용자가 합니다. 예외는 하나: 맥에서 시험용 서명 빌드를 만들려고 `packaging/macos/build.sh --sign-p12 … --sign-password-file …`를 실행하는 것(빌드용 임시 키체인에서만 쓰고 지움). 키 파일을 열어 보거나 지문을 읽거나 복사·이동하거나 시크릿에 올리는 일(`--set-secret`)은 여전히 사용자가 합니다.
 
 ## 두 세션으로 나눠 일할 때
