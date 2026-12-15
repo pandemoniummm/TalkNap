@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-TalkNap(예전 이름 KakaoAdHide): 카카오톡 PC(Windows, macOS) 광고 칸을 비우는 Rust 앱. 앱 이름은 한국어 화면에서도 "TalkNap"입니다. "낮잠"은 README·사이트의 소개 문구에만 씁니다("카카오톡 광고 칸에 낮잠을"). 2.7.0부터 파일·레지스트리·번들 ID까지 모두 TalkNap이고, 옛 KakaoAdHide는 옮기기 코드가 알아보는 이름으로만 남아 있습니다(아래 "옮기기용으로 남겨 둔 옛 이름"). hosts로 광고 주소를 127.0.0.1로 보내고, 자체 서명 인증서로 443 포트에서 빈 광고를 돌려줍니다. 구조·빌드·릴리스 절차는 [docs/development.md](docs/development.md), 업데이트 피드는 [docs/update-feed.md](docs/update-feed.md), 실측한 카카오톡 구조는 [docs/kakaotalk.md](docs/kakaotalk.md)에 있습니다. 카카오톡에서 새로 알아낸 것은 kakaotalk.md에 적습니다. 여기에는 그 문서에 없는 작업 규칙만 적습니다.
+TalkNap(예전 이름 KakaoAdHide): 카카오톡 PC(Windows, macOS) 광고 칸을 비우는 Rust 앱. 앱 이름은 한국어 화면에서도 "TalkNap"입니다. "낮잠"은 README·사이트의 소개 문구에만 씁니다("카카오톡 광고 칸에 낮잠을"). 2.7.0부터 파일·레지스트리·번들 ID까지 모두 TalkNap이고, 3.0.0에서 옛 KakaoAdHide를 옮기는 코드를 지웠습니다. hosts로 광고 주소를 127.0.0.1로 보내고, 자체 서명 인증서로 443 포트에서 빈 광고를 돌려줍니다. 구조·빌드·릴리스 절차는 [docs/development.md](docs/development.md), 업데이트 피드는 [docs/update-feed.md](docs/update-feed.md), 실측한 카카오톡 구조는 [docs/kakaotalk.md](docs/kakaotalk.md)에 있습니다. 카카오톡에서 새로 알아낸 것은 kakaotalk.md에 적습니다. 여기에는 그 문서에 없는 작업 규칙만 적습니다.
 
 ## 사용자와 일하는 규칙
 
@@ -31,31 +31,18 @@ TalkNap(예전 이름 KakaoAdHide): 카카오톡 PC(Windows, macOS) 광고 칸�
 
 ## 바꾸면 안 되는 것 (설치된 옛 버전과의 호환)
 
-설치된 옛 버전이 계속 업데이트를 받을 수 있어야 합니다. 다음은 바꾸지 않습니다.
+설치된 2.7.1 이상이 계속 업데이트를 받을 수 있어야 합니다. 2.7.0 이하는 3.0.0부터 업데이트를 받지 않습니다(#38). 다음은 바꾸지 않습니다.
 
-- 업데이트 피드 이름 `next-windows.json`, `next-macos.json`(2.7.1부터). 브릿지 파일 `feed-*.json`(2.6.0~2.7.0이 읽음, 2.7.1 릴리스의 것), `update-*.json`(2.5.2가 읽음), `latest-*.json`(2.5.1 이하가 읽음)은 각각 2.7.1·2.6.0·2.5.2 릴리스의 것으로 고정해 릴리스마다 그대로 올립니다. 여섯 파일은 `packaging/bridge/SHA256SUMS`의 해시로 고정하고 다시 서명하지 않습니다(`packaging/bridge/`, [feed-*.json](docs/update-feed.md#브릿지-버전-271), [update-*.json](docs/update-feed.md#브릿지-버전-260), [latest-*.json](docs/update-feed.md#브릿지-버전-252))
-- 업데이트 서명: `src/keys.rs`의 Ed25519 공개키(2.5.1부터)
-- 서명 문구: 앱은 `TalkNap-next\n…`(2.7.1부터, `next-*.json`), `TalkNap-units\n…`(2.6.0부터, 광고 자리 목록). `TalkNap\n…`(`feed-*.json`)는 `tools/feed-sign`의 `bridge` 명령(브릿지 릴리스와 `packaging/bridge/README.md`의 비상 절차)에만 있고 앱에는 없습니다. 옛 문구 `KakaoAdHide\n…`, `KakaoAdHide-units\n…`는 고정된 브릿지 파일 안에만 남습니다.
+- 업데이트 피드 이름 `next-windows.json`, `next-macos.json`
+- 업데이트 서명: `src/keys.rs`의 Ed25519 공개키
+- 서명 문구: `TalkNap-next\n…`(`next-*.json`), `TalkNap-units\n…`(광고 자리 목록)
 - `next-*.json`의 모양 규칙은 2.7.1이 검사하므로 바꾸지 않습니다. 하나라도 어긴 항목이 있으면 2.7.1은 파일 전체를 거부하고, 경유 규칙으로도 고칠 수 없습니다. 규칙: 버전은 숫자 2~4마디, 항목 1~16개, 기본 항목(`below` 없음)이 맨 끝에 정확히 하나, size > 0, sha256은 16진수 64자, 값에 탭·줄바꿈 없음(자세한 목록은 [docs/update-feed.md](docs/update-feed.md))
-- 내려받기 주소 앞부분 `ASSET_PREFIXES`(새 TalkNap 저장소 주소와 옛 KakaoAdHide 주소, 둘 다 받음)
-- Windows(2.7.0부터): `%LOCALAPPDATA%\TalkNap\TalkNap.exe`, 시작 프로그램 `TalkNap.lnk`, `HKCU\Software\TalkNap`, `…\Uninstall\TalkNap`, AppUserModelID `pandemoniummm.TalkNap`, 뮤텍스 `Local\TalkNap`, 종료 이벤트 `Local\TalkNap.Quit`
+- 내려받기 주소 앞부분 `ASSET_PREFIX`(TalkNap 저장소의 릴리스)
+- Windows: `%LOCALAPPDATA%\TalkNap\TalkNap.exe`, 시작 프로그램 `TalkNap.lnk`, `HKCU\Software\TalkNap`, `…\Uninstall\TalkNap`, AppUserModelID `pandemoniummm.TalkNap`, 뮤텍스 `Local\TalkNap`, 종료 이벤트 `Local\TalkNap.Quit`
 - 명령줄 옵션 `--run`, `--uninstall`, `--update`, `--quiet`, macOS `--swap-app <a> <b>`(업데이트 스크립트가 새로 받은 앱의 이 옵션으로 옛 앱과 맞바꿈. 없으면 앱이 그냥 켜져 업데이트가 멈춤)
-- macOS(2.7.0부터): `TalkNap.app`, 번들 ID `io.github.pandemoniummm.TalkNap`, 코드 서명 인증서 "TalkNap Code Signing"(`SIGNING_CERT_SHA1`, 맥의 `~/.keys/talknap-macos-signing.*`). 이 셋의 짝인 `TalkNap.app`만 업데이트로 받습니다. **인증서를 바꾸면 설치된 앱이 업데이트를 거부합니다.**
+- macOS: `TalkNap.app`, 번들 ID `io.github.pandemoniummm.TalkNap`, 코드 서명 인증서 "TalkNap Code Signing"(`SIGNING_CERT_SHA1`, 맥의 `~/.keys/talknap-macos-signing.*`). 이 셋의 짝인 `TalkNap.app`만 업데이트로 받습니다. **인증서를 바꾸면 설치된 앱이 업데이트를 거부합니다.**
 - macOS 서명을 나중에 바꾸면(예: Developer ID) 설치된 앱이 업데이트를 받지 못합니다. 설치된 앱은 늘 최신 `next-*.json`을 읽으므로, 두 서명을 모두 받아들이는 버전을 `via` 경유 버전으로 먼저 거쳐 가게 해야 합니다.
-- 저장소 이름은 `TalkNap`입니다. `KakaoAdHide`라는 저장소를 다시 만들지 않습니다. 2.6.0은 옛 주소가 새 저장소로 리디렉트돼서 업데이트를 받는데, 같은 이름의 새 저장소가 생기면 그 리디렉트가 끊깁니다.
-
-## 옮기기용으로 남겨 둔 옛 이름 (정리 버전 전까지 지우지 않음)
-
-2.6.x 이하에서 올라오는 PC를 찾아서 멈추고 옮기고 지우는 데만 씁니다. 코드에서는 `OLD_*` 상수입니다. 옛 버전이 모두 올라온 것을 확인한 뒤의 정리 버전에서 지웁니다.
-
-- Windows: `Local\KakaoAdHide`, `Local\KakaoAdHide.Quit`, `%LOCALAPPDATA%\KakaoAdHide`, `KakaoAdHide.lnk`, `HKCU\Software\KakaoAdHide`, `…\Uninstall\KakaoAdHide`, `pandemoniummm.KakaoAdHide`, `%TEMP%\KakaoAdHide-update`
-- macOS: 번들 ID `OLD_BUNDLE_ID`(`io.github.pandemoniummm.KakaoAdHide`), `KakaoAdHide.app`
-- 인증서 CN `KakaoAdHide local ad server`(새 인증서로 옮긴 뒤 지움)
-- hosts 줄 `# KakaoAdHide begin …` / `# KakaoAdHide end`(지움)
-- 광고 페이지 경로 `/kakaoadhide/menu`, `/kakaoadhide/state`(서버가 계속 받음. 광고 페이지를 이미 받아 둔 카카오톡이 옛 경로로 요청함)
-- `OLD_ASSET_PREFIX`(옛 저장소 주소의 내려받기 접두사)
-- macOS 옛 인증서 "KakaoAdHide Code Signing"(`tools/new-macos-signing-cert.sh --name KakaoAdHide`, 시크릿 `MACOS_SIGNING_P12`·`MACOS_SIGNING_PASSWORD`): 2.7.0을 내고 확인하기 전까지 2.6.x 패치를 낼 때만 필요합니다.
-- 브릿지 파일과 고정된 v2.5.2·v2.6.0 릴리스(옛 이름 `KakaoAdHide-windows.exe`·`KakaoAdHide-macos.dmg` 등)는 그대로 둡니다. 릴리스 CI는 브릿지 파일을 해시(`packaging/bridge/SHA256SUMS`)로만 확인하고, 아래 릴리스를 내려받아 쓰므로 지우지 않습니다: v2.5.2, v2.6.0, v2.7.0, 브릿지 릴리스(2.7.1), 모든 경유 릴리스(`packaging/via-*.json`의 버전).
+- 경유 버전(`packaging/via-*.json`의 버전) 릴리스와 v2.7.1 릴리스는 지우지 않습니다. 릴리스 CI가 그 exe·앱을 내려받아 새 릴리스를 받는지 확인합니다.
 
 ## 릴리스 방식
 
@@ -64,7 +51,7 @@ TalkNap(예전 이름 KakaoAdHide): 카카오톡 PC(Windows, macOS) 광고 칸�
 - 순서: 버전 올리기(`chore: 2.7.1` 브랜치 → PR → 합침) → 합친 `main` 커밋에 태그를 달아 푸시 → CI가 초안(draft)까지 만듦 → 초안 확인 → 사용자 확인을 받고 공개(위 규칙).
 - 예외: 소개 페이지(`site/`)는 `main`이 바뀔 때 바로 배포되고, README는 저장소 첫 화면에 바로 보입니다. 아직 내지 않은 릴리스 파일이나 기능을 안내하는 변경은 공개한 뒤에 합칩니다.
 - 이미 낸 버전에 급한 패치가 필요한데 `main`에 아직 내지 않을 변경이 있으면, 그 버전 태그에서 `release/<버전>.x` 브랜치를 따서 고치고 거기에 태그를 답니다.
-- 릴리스 CI는 브릿지 릴리스에서 실제 v2.6.0·v2.7.0 exe·앱의 `--verify-update feed-*.json`으로 확인합니다. 그 뒤로는 브릿지 버전(고정된 `feed-*.json`의 버전)과 `packaging/via-*.json`의 경유 버전마다 그 exe·앱이 `feed-sign pick`이 고른 패키지를 `--verify-update next-*.json`으로 확인합니다(설치된 그 버전이 이 릴리스를 받는다는 증거).
+- 릴리스 CI는 2.7.1과 `packaging/via-*.json`의 경유 버전마다 그 실제 exe·앱이 `feed-sign pick`이 고른 패키지를 `--verify-update next-*.json`으로 확인합니다(설치된 그 버전이 이 릴리스를 받는다는 증거).
 
 ## 확인 방법
 
@@ -92,7 +79,7 @@ TalkNap(예전 이름 KakaoAdHide): 카카오톡 PC(Windows, macOS) 광고 칸�
 - 빌드·테스트: `cargo build --release`, `cargo test --release`, `cargo clippy --all-targets -- -D warnings`. 릴리스 CI는 `--locked`라, `VERSION`과 `Cargo.toml`을 올린 뒤 `cargo update -p talknap`을 돌립니다.
 - 설치·확인: `target\release\TalkNap.exe`를 실행합니다(실행 중인 것을 멈추고 바꿔 끼움. Claude는 아래처럼 `explorer.exe`로). 카카오톡은 완전히 다시 켜야(트레이 → 종료) 빈 광고를 다시 받습니다.
 - Claude가 띄운 프로세스는 사용자의 로컬 인증서를 보지 못합니다. **카카오톡을 직접 다시 켜지 않습니다**(내장 배너로 바뀌고 `server.log`에 CertificateUnknown이 남음).
-- **Claude는 앱을 자기 셸에서 바로 실행하지 않습니다**(`TalkNap.exe`도 옛 `KakaoAdHide.exe`도). Claude의 셸은 MSIX 가상화 아래라 `%LOCALAPPDATA%`·`HKCU`가 가짜로 보이고, 가짜 설치가 생기거나 진짜 루트 인증서가 등록될 수 있습니다. 앱(설치·실행)은 `Start-Process explorer.exe "<exe 경로>"`로만 띄웁니다. 이렇게 띄운 앱은 가상화 밖에서 사용자의 앱으로 돕니다. UAC와 인증서 신뢰 창은 사용자가 누릅니다. 띄운 뒤 `server.log`와 화면 캡처로 확인하고, `%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Local\TalkNap`에 가짜 사본이 생기지 않았는지도 봅니다.
+- **Claude는 앱을 자기 셸에서 바로 실행하지 않습니다**(`TalkNap.exe`). Claude의 셸은 MSIX 가상화 아래라 `%LOCALAPPDATA%`·`HKCU`가 가짜로 보이고, 가짜 설치가 생기거나 진짜 루트 인증서가 등록될 수 있습니다. 앱(설치·실행)은 `Start-Process explorer.exe "<exe 경로>"`로만 띄웁니다. 이렇게 띄운 앱은 가상화 밖에서 사용자의 앱으로 돕니다. UAC와 인증서 신뢰 창은 사용자가 누릅니다. 띄운 뒤 `server.log`와 화면 캡처로 확인하고, `%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Local\TalkNap`에 가짜 사본이 생기지 않았는지도 봅니다.
 - Claude는 `%LOCALAPPDATA%\TalkNap\server.log` 읽기, 창 목록, 화면 캡처, 클릭으로 잴 수 있습니다. 모니터별 DPI 인식(`SetProcessDpiAwarenessContext -4`)을 켭니다(보조 모니터 150 %).
 - 카카오톡 창: 메인은 클래스 `EVA_Window_Dblclk`, 제목 `카카오톡`. 광고 칸은 메인이 소유한 별도 최상위 창입니다. 메인 창 자체가 포그라운드가 아니면(채팅방, 광고 칸 클릭, 우리 메뉴) 사이드바가 흐려집니다. 카카오톡은 광고 페이지에 활성 신호를 보내지 않습니다(확인함).
 - 광고 페이지는 WebView2 `ReadyToListen`에 `AdLoaded {result:true}`로 답하고, 응답에 `status`·`id`·`content`·`events`와 Content-Type `application/json`이 있어야 합니다. 아니면 내장 배너가 뜹니다. `ad-units/windows.txt`(와 업데이트 정보의 서명된 목록)의 자리만 빈 광고를 받고, 다른 자리는 `ads: []`. 자세한 건 [docs/kakaotalk.md](docs/kakaotalk.md).

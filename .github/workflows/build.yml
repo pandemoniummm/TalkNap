@@ -138,8 +138,8 @@ jobs:
   # ---------------------------------------------------------------------------------------------------------
   # On a v* tag: build both apps, sign both update feeds (SIGNING_KEY_ED25519), check each feed with the app
   # built for it and with the installed versions that update from it, and upload everything as a DRAFT release.
-  # Nothing reaches users until the draft is published (releases/latest/download/next-*.json, feed-*.json,
-  # update-*.json and latest-*.json, which the apps read, ignore drafts).
+  # Nothing reaches users until the draft is published (releases/latest/download/next-*.json, which the apps
+  # read, ignores drafts).
 
   # The macOS app, signed with the self-signed release certificate (tools/new-macos-signing-cert.sh). Starts with
   # the test jobs instead of after them (macOS runners can take many minutes to come); the signing job below
@@ -200,87 +200,38 @@ jobs:
         shell: powershell
         env:
           SIGNING_KEY_ED25519: ${{ secrets.SIGNING_KEY_ED25519 }}
-          GH_TOKEN: ${{ github.token }}
         run: |
           if (-not $env:SIGNING_KEY_ED25519) { throw 'SIGNING_KEY_ED25519 secret is not set (docs/development.md)' }
           $tag = "${{ github.ref_name }}"
           function FeedSign { cargo run --locked --release --quiet --manifest-path tools/feed-sign/Cargo.toml -- @args; if ($LASTEXITCODE -ne 0) { throw "feed-sign $args failed" } }
           $packages = @{ windows = 'dist/TalkNap.exe'; macos = 'dist/TalkNap.dmg' }
-          # The bridge files in packaging/bridge/ are carried unchanged, byte for byte: each must match its line in
-          # SHA256SUMS (feed-sign can't read their old formats; the installed versions reading them check the
-          # signatures), and every one of them must have a line.
-          $sums = @{}
-          foreach ($line in Get-Content packaging/bridge/SHA256SUMS) {
-            if (-not $line) { continue }
-            if ($line -match '^([0-9a-f]{64})  ([A-Za-z0-9.-]+)$') { $sums[$Matches[2]] = $Matches[1] } else { throw "packaging/bridge/SHA256SUMS: not '<sha256>  <name>': $line" }
-          }
-          foreach ($f in Get-ChildItem packaging/bridge -Filter *.json) {
-            if (-not $sums.ContainsKey($f.Name)) { throw "packaging/bridge/$($f.Name) has no line in packaging/bridge/SHA256SUMS" }
-          }
-          foreach ($name in $sums.Keys) {
-            $path = "packaging/bridge/$name"
-            if (-not (Test-Path $path)) { throw "$path is in SHA256SUMS but missing" }
-            $hash = (Get-FileHash $path -Algorithm SHA256).Hash.ToLower()
-            if ($hash -ne $sums[$name]) { throw "$path has changed: SHA-256 $hash, SHA256SUMS says $($sums[$name])" }
-          }
-          # feed-*.json (what 2.6.0 and 2.7.0 read) is fixed to the bridge release, the first to read next-*.json.
-          # Until its two files are committed (packaging/bridge/README.md), this release is the bridge and makes them.
-          $fixed = @('windows', 'macos' | Where-Object { Test-Path "packaging/bridge/feed-$_.json" })
-          if ($fixed.Count -eq 1) { throw "packaging/bridge/ has feed-$($fixed[0]).json but not the other platform's" }
-          $bridge = $fixed.Count -eq 0
-          if ($bridge) {
-            # Only the first published release reading next-*.json is the bridge. If one is out already, its feed-*.json
-            # was not committed: making them again would point 2.6.0 and 2.7.0 here and leave that release unchecked.
-            # (drafts don't count; a failed query stops the run rather than passing as "none")
-            $published = gh api "repos/${{ github.repository }}/releases" --paginate -q '.[] | select(.draft | not) | .assets[].name'
-            if ($LASTEXITCODE -ne 0) { throw 'could not list the published releases to check for an earlier bridge release' }
-            if ($published -contains 'next-windows.json' -or $published -contains 'next-macos.json') {
-              throw 'a published release already has next-*.json: commit its feed-*.json to packaging/bridge/ first (packaging/bridge/README.md)'
-            }
-          }
+          # The oldest version that still updates: the first to read next-*.json. Before it, nothing is published
+          # for older copies any more (#38).
+          $oldest = '2.7.1'
           foreach ($p in 'windows', 'macos') {
-            # next-*.json: the feed 2.7.1 and later read: the via entries (packaging/via-*.json) and then this
-            # release, signed as one list, with the bottom banner's ad placement ids (ad-units/) signed on their own;
-            # units.yml re-signs them later
+            # next-*.json: the via entries (packaging/via-*.json) and then this release, signed as one list, with the
+            # bottom banner's ad placement ids (ad-units/) signed on their own; units.yml re-signs them later
             FeedSign next $packages[$p] $env:VERSION $tag $p "dist/next-$p.json" --via "packaging/via-$p.json"
             FeedSign units "dist/next-$p.json" $p
-            if ($bridge) {
-              # pointing 2.6.0 and 2.7.0 at this release ("TalkNap" message), checked below by the real 2.6.0 and 2.7.0
-              FeedSign bridge $packages[$p] $env:VERSION $tag "dist/feed-$p.json"
-            } else {
-              Copy-Item "packaging/bridge/feed-$p.json" "dist/feed-$p.json"
-            }
-            # update-*.json (the 2.6.0 release's, read by 2.5.2) and latest-*.json (the 2.5.2 release's, read before
-            # 2.5.2): each points at its bridge release, whose exe and dmg never change
-            foreach ($f in "update-$p.json", "latest-$p.json") {
-              if (-not $sums.ContainsKey($f)) { throw "packaging/bridge/$f is missing" }
-              Copy-Item "packaging/bridge/$f" "dist/$f"
-            }
             # The update checks below, one line per installed version to check: "<installed> <feed it reads> <version
-            # it takes>". The bridge release: the real 2.6.0 and 2.7.0 take it through feed-*.json. After it: the
-            # bridge version and each via version, taking what next-*.json picks for them (this release or a via one).
-            if ($bridge) {
-              $checks = @("2.6.0 feed-$p.json $env:VERSION", "2.7.0 feed-$p.json $env:VERSION")
-            } else {
-              $fixedVersion = (Get-Content "packaging/bridge/feed-$p.json" -Raw | ConvertFrom-Json).version
-              if (-not $fixedVersion) { throw "packaging/bridge/feed-$p.json has no version" }
-              $from = @($fixedVersion)
-              # (assigned first: Windows PowerShell 5.1 passes a JSON array on as one object; [] gives no entries)
-              $via = Get-Content "packaging/via-$p.json" -Raw | ConvertFrom-Json
-              foreach ($e in $via) {
-                if (-not $e.version) { throw "packaging/via-$p.json has an entry without a version" }
-                $from += $e.version
-              }
-              $checks = @()
-              foreach ($v in $from | Select-Object -Unique) {
-                # (a new run of the bridge release's own tag: its app checked next-*.json above with --verify-feed)
-                if ($v -eq $env:VERSION) { continue }
-                $to = cargo run --locked --release --quiet --manifest-path tools/feed-sign/Cargo.toml -- pick "dist/next-$p.json" $p $v
-                if ($LASTEXITCODE -ne 0 -or -not $to) { throw "feed-sign pick dist/next-$p.json $p $v failed" }
-                $to = "$to".Trim()
-                if ($to -eq $v) { throw "next-$p.json leaves $v where it is" }
-                $checks += "$v next-$p.json $to"
-              }
+            # it takes>": the oldest version and each via version, taking what next-*.json picks for them (this
+            # release or a via one).
+            $from = @($oldest)
+            # (assigned first: Windows PowerShell 5.1 passes a JSON array on as one object; [] gives no entries)
+            $via = Get-Content "packaging/via-$p.json" -Raw | ConvertFrom-Json
+            foreach ($e in $via) {
+              if (-not $e.version) { throw "packaging/via-$p.json has an entry without a version" }
+              $from += $e.version
+            }
+            $checks = @()
+            foreach ($v in $from | Select-Object -Unique) {
+              # (a new run of that version's own tag: its app checked next-*.json above with --verify-feed)
+              if ($v -eq $env:VERSION) { continue }
+              $to = cargo run --locked --release --quiet --manifest-path tools/feed-sign/Cargo.toml -- pick "dist/next-$p.json" $p $v
+              if ($LASTEXITCODE -ne 0 -or -not $to) { throw "feed-sign pick dist/next-$p.json $p $v failed" }
+              $to = "$to".Trim()
+              if ($to -eq $v) { throw "next-$p.json leaves $v where it is" }
+              $checks += "$v next-$p.json $to"
             }
             if ($checks.Count -eq 0) { throw "no installed version to check next-$p.json with" }
             $checks
@@ -306,8 +257,7 @@ jobs:
           foreach ($line in Get-Content dist/checks-windows.txt) {
             if (-not $line) { continue }
             $from, $feed, $to = $line -split ' '
-            # the 2.6.0 release's own asset keeps its old name
-            $exe = if ($from -eq '2.6.0') { 'KakaoAdHide-windows.exe' } else { 'TalkNap.exe' }
+            $exe = 'TalkNap.exe'
             gh release download "v$from" --repo "${{ github.repository }}" -D "from-$from" -p $exe --clobber
             if ($LASTEXITCODE -ne 0) { throw "could not download $exe from the v$from release" }
             if ($to -eq $env:VERSION) {
@@ -336,14 +286,8 @@ jobs:
           path: |
             dist/TalkNap.exe
             dist/next-windows.json
-            dist/feed-windows.json
-            dist/update-windows.json
-            dist/latest-windows.json
             dist/TalkNap.dmg
             dist/next-macos.json
-            dist/feed-macos.json
-            dist/update-macos.json
-            dist/latest-macos.json
             dist/SHA256SUMS.txt
             dist/checks-macos.txt
 
@@ -383,8 +327,7 @@ jobs:
           # (fd 3: gh and hdiutil in the loop must not read the list)
           while read -r from feed to <&3; do
             [[ -n "$from" ]] || continue
-            # the 2.6.0 release's own disk image and app keep their old names
-            if [[ "$from" == 2.6.0 ]]; then dmg=KakaoAdHide-macos.dmg app=KakaoAdHide; else dmg=TalkNap.dmg app=TalkNap; fi
+            dmg=TalkNap.dmg app=TalkNap
             dir="$RUNNER_TEMP/from-$from"
             mkdir -p "$dir"
             gh release download "v$from" --repo "${{ github.repository }}" -D "$dir" -p "$dmg" --clobber
@@ -413,5 +356,4 @@ jobs:
             [[ -s "$f" ]] || { echo "$f is missing"; exit 1; }
           done
           gh release create "${{ github.ref_name }}" --repo "${{ github.repository }}" --draft --title "${{ github.ref_name }}" --generate-notes \
-            dist/TalkNap.exe dist/next-windows.json dist/feed-windows.json dist/update-windows.json dist/latest-windows.json \
-            dist/TalkNap.dmg dist/next-macos.json dist/feed-macos.json dist/update-macos.json dist/latest-macos.json dist/SHA256SUMS.txt
+            dist/TalkNap.exe dist/next-windows.json dist/TalkNap.dmg dist/next-macos.json dist/SHA256SUMS.txt

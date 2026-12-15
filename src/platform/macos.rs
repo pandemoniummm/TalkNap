@@ -1,9 +1,5 @@
 //! macOS: TalkNap.app in /Applications (or ~/Applications), a menu bar item, a LaunchAgent to start at login,
 //! settings in ~/Library/Application Support/TalkNap/settings.json.
-//!
-//! Up to 2.6.0 the app was KakaoAdHide.app (bundle id io.github.pandemoniummm.KakaoAdHide, data in
-//! ~/Library/Application Support/KakaoAdHide). 2.6.0 updates by swapping it for TalkNap.app; `migrate_old` then
-//! moves the rest over at each start. The OLD_* names are kept only to find and remove what the old app left.
 
 use crate::certs::Paths;
 use crate::feed::{self, Release, VerifyError};
@@ -18,14 +14,8 @@ pub const APP_NAME: &str = "TalkNap.app";
 pub const UPDATE_ASSET: &str = "TalkNap.dmg";
 
 /// SHA-1 of the self-signed "TalkNap Code Signing" certificate (tools/new-macos-signing-cert.sh --name TalkNap).
-/// 2.6.0 accepts TalkNap.app only with this certificate: changing it cuts installed apps off from updates.
+/// Installed apps accept an update only with this certificate: changing it cuts them off from updates.
 pub const SIGNING_CERT_SHA1: &str = "82E7C479987E47FEAA2A457F64A8F09205F0CA77";
-
-/// The app up to 2.6.0: only used to find and remove it, its data and its login item.
-pub const OLD_BUNDLE_ID: &str = "io.github.pandemoniummm.KakaoAdHide";
-pub const OLD_APP_NAME: &str = "KakaoAdHide.app";
-/// The old name as it appears in crash report file names (the old executable was Contents/MacOS/KakaoAdHide).
-const OLD_NAME: &str = "KakaoAdHide";
 
 /// What a downloaded update must be signed with, checked on top of the feed signature. Moving to a Developer ID
 /// later: first ship a version that also accepts it (... or anchor apple generic and certificate leaf[subject.OU]
@@ -37,9 +27,6 @@ fn requirement(id: &str, sha1: &str) -> String {
 fn home() -> PathBuf { PathBuf::from(std::env::var_os("HOME").unwrap_or_default()) }
 
 pub fn data_dir() -> PathBuf { home().join("Library/Application Support/TalkNap") }
-
-/// Where KakaoAdHide (2.6.0 and earlier) kept its settings and certificate.
-fn old_data_dir() -> PathBuf { home().join("Library/Application Support").join(OLD_NAME) }
 
 // ---------------------------------------------------------------- settings
 
@@ -95,20 +82,6 @@ pub fn untrust_certificate(p: &Paths) {
     }
 }
 
-/// Deletes a certificate `trust_certificate` failed on from the login keychain. `add-trusted-cert` imports the
-/// certificate before macOS asks for the password, so a declined (or failed) ask leaves it there without trust
-/// settings; once its files are gone nothing else would find it again. Deleted by its SHA-1 only, without
-/// `remove-trusted-cert` or `-t`: those change the user trust settings, which can ask for the password a second
-/// time right after the user said no, and there are none to remove. Deleting the item from the (unlocked) login
-/// keychain doesn't ask.
-pub fn forget_declined_certificate(p: &Paths) {
-    if let Ok(der) = std::fs::read(&p.der) {
-        let _ = Command::new("/usr/bin/security")
-            .args(["delete-certificate", "-Z", &setup::sha1_hex(&der)]).arg(login_keychain())
-            .stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
-    }
-}
-
 /// SHA-1 hashes of the login keychain's certificates whose name contains `cn` (`security find-certificate -Z`).
 fn certificate_hashes(cn: &str) -> Vec<String> {
     let Ok(out) = Command::new("/usr/bin/security")
@@ -124,32 +97,16 @@ fn sha1_hashes(listing: &str) -> Vec<String> {
         .filter_map(|l| l.trim().strip_prefix("SHA-1 hash:")).map(|h| h.trim().to_string()).filter(|h| !h.is_empty()).collect()
 }
 
-fn old_certificate_hashes() -> Vec<String> { certificate_hashes(crate::certs::OLD_COMMON_NAME) }
-
 /// Deletes the certificates with our name that are still in the login keychain after the ones in `certs/` were
-/// removed: left when the user declined trusting one before `forget_declined_certificate` existed (2.7.0 test
-/// builds), or whose files were lost. The name is ours alone. Without `-t`, so it doesn't ask for the password: such a certificate has no trust
-/// settings, and one that did (its files lost) would keep only settings for a certificate that is gone.
-pub fn remove_leftover_certificates() {
+/// removed (on uninstall): left when the user declined trusting one (`add-trusted-cert` imports it before macOS
+/// asks), or whose files were lost. The name is ours alone. Without `-t`, so it doesn't ask for the password: such
+/// a certificate has no trust settings, and one that did (its files lost) would keep only settings for a
+/// certificate that is gone.
+fn remove_leftover_certificates() {
     for hash in certificate_hashes(crate::certs::COMMON_NAME) {
         let _ = Command::new("/usr/bin/security").args(["delete-certificate", "-Z", &hash]).arg(login_keychain())
             .stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
     }
-}
-
-/// True when the login keychain holds a certificate whose name is the old CN.
-pub fn old_certificates_present() -> bool { !old_certificate_hashes().is_empty() }
-
-/// Deletes every old-CN certificate from the login keychain (-t also drops its user trust settings).
-/// Whether it worked is decided by looking again, not by the exit codes. macOS may ask for the password for each
-/// one: the first that is still there afterwards (declined) ends it, so the question doesn't come back; the next
-/// start asks again.
-pub fn remove_old_certificates() -> Result<(), String> {
-    for hash in old_certificate_hashes() {
-        let _ = Command::new("/usr/bin/security").args(["delete-certificate", "-Z", &hash, "-t"]).arg(login_keychain()).status();
-        if old_certificate_hashes().contains(&hash) { break; }
-    }
-    if old_certificates_present() { Err("옛 인증서를 지우지 못했습니다.".into()) } else { Ok(()) }
 }
 
 // ---------------------------------------------------------------- hosts (administrator)
@@ -281,10 +238,8 @@ fn is_writable(dir: &Path) -> bool {
     ok
 }
 
-/// ~/Library/LaunchAgents/<label>.plist: ours is labelled BUNDLE_ID, KakaoAdHide's was OLD_BUNDLE_ID.
-fn launch_agent_for(label: &str) -> PathBuf { home().join(format!("Library/LaunchAgents/{label}.plist")) }
-
-fn launch_agent() -> PathBuf { launch_agent_for(BUNDLE_ID) }
+/// ~/Library/LaunchAgents/<BUNDLE_ID>.plist
+fn launch_agent() -> PathBuf { home().join(format!("Library/LaunchAgents/{BUNDLE_ID}.plist")) }
 
 pub fn login_item_enabled() -> bool { launch_agent().exists() }
 
@@ -330,68 +285,7 @@ pub fn set_login_item(on: bool) -> Result<(), String> {
 
 fn xml_escape(s: &str) -> String { s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;") }
 
-// ---------------------------------------------------------------- moving over from KakaoAdHide (2.6.0 and earlier)
-
-/// True only for KakaoAdHide's bundle identifier: nothing else is ever removed as the old app.
-fn is_old_app(bundle_id: &str) -> bool { bundle_id == OLD_BUNDLE_ID }
-
-/// The app's CFBundleIdentifier ("" when it can't be read).
-fn bundle_id_of(app: &Path) -> String {
-    Command::new("/usr/bin/plutil").args(["-extract", "CFBundleIdentifier", "raw", "-o", "-"]).arg(app.join("Contents/Info.plist"))
-        .stderr(std::process::Stdio::null()).output().ok()
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default()
-}
-
-/// Crash reports of the old app: ~/Library/Logs/DiagnosticReports/KakaoAdHide-….ips (or KakaoAdHide_…).
-fn is_old_crash_report(name: &str) -> bool {
-    name.strip_prefix(OLD_NAME).is_some_and(|rest| rest.starts_with('-') || rest.starts_with('_'))
-}
-
-/// ~/Library/Application Support/CrashReporter/KakaoAdHide_<uuid>.plist
-fn is_old_crash_reporter_plist(name: &str) -> bool {
-    name.strip_prefix(OLD_NAME).is_some_and(|rest| rest.starts_with('_') && rest.ends_with(".plist"))
-}
-
-/// Moves `from` (a file or folder) to `to`, which must not exist: a rename (same disk), else a copy that is
-/// removed again if it fails. True when `from` is now at `to`; `from` is left as it was otherwise.
-fn move_item(from: &Path, to: &Path) -> bool {
-    if std::fs::rename(from, to).is_ok() { return true; }
-    let copied = Command::new("/usr/bin/ditto").arg(from).arg(to)
-        .stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null())
-        .status().map(|s| s.success()).unwrap_or(false);
-    if !copied {
-        let _ = if to.is_dir() { std::fs::remove_dir_all(to) } else { std::fs::remove_file(to) };
-        return false;
-    }
-    let _ = if from.is_dir() { std::fs::remove_dir_all(from) } else { std::fs::remove_file(from) };
-    true
-}
-
-/// Moves settings.json and certs/ from the old data folder into ours, then removes the old folder (its server.log,
-/// lock and hosts.new are dropped). What we already have wins: a settings.json or certs/ of ours is kept and the
-/// old one dropped. If a move fails the old folder is kept, with the old certificate in it, and the move is tried
-/// again at the next start.
-fn move_old_data() {
-    let (old, new) = (old_data_dir(), data_dir());
-    if !old.is_absolute() || !old.is_dir() || old == new || old_copy_running() { return; }
-    if std::fs::create_dir_all(&new).is_err() { return; }
-    for name in ["certs", "settings.json"] {
-        let (from, to) = (old.join(name), new.join(name));
-        if std::fs::symlink_metadata(&from).is_err() || std::fs::symlink_metadata(&to).is_ok() { continue; }
-        if !move_item(&from, &to) { return; }
-    }
-    let _ = std::fs::remove_dir_all(&old);
-}
-
-/// Stops and removes KakaoAdHide.app in /Applications and ~/Applications, if its bundle identifier is the old one.
-fn remove_old_apps(running: &Path) {
-    for folder in [PathBuf::from("/Applications"), home().join("Applications")] {
-        let app = folder.join(OLD_APP_NAME);
-        if !app.is_absolute() || app.as_path() == running || !app.is_dir() || !is_old_app(&bundle_id_of(&app)) { continue; }
-        stop_app(&app, old_copy_running);
-        let _ = std::fs::remove_dir_all(&app);
-    }
-}
+// ---------------------------------------------------------------- stopping another copy, update leftovers
 
 /// Stops the copy running from `app`, if any, and waits until it has exited (`running` false: its lock released,
 /// port 443 free) before its files are removed or another copy starts: up to 5 s after SIGTERM, then SIGKILL and
@@ -423,51 +317,19 @@ fn regex_escape(s: &str) -> String {
     out
 }
 
-/// The login item (issue #15): KakaoAdHide's LaunchAgent opens the old app, which is gone after the update, so
-/// it is replaced by ours. Ours is rewritten when it isn't what login_agent_plist writes for this app (the app was
-/// moved, or an earlier build wrote it differently). With neither, the user turned it off: left off.
-/// Login Items the user added in System Settings are not touched.
-fn move_login_item(app: &Path) {
-    let old = launch_agent_for(OLD_BUNDLE_ID);
-    if old.exists() {
-        // ours first: if it can't be written, the old one stays (it still says the user wants it on)
-        if set_login_item(true).is_ok() { let _ = std::fs::remove_file(&old); }
-    } else if let Ok(plist) = std::fs::read_to_string(launch_agent()) {
-        if !plist_points_to(&plist, app) { let _ = set_login_item(true); }
+/// The login item, at every start: rewritten when it isn't what login_agent_plist writes for this app (the app was
+/// moved, or an earlier build wrote it differently). Without one, the user turned it off: left off. Login Items
+/// the user added in System Settings are not touched. Only for the app installed in Applications: a copy run from
+/// the disk image or a bare binary (cargo run) changes nothing.
+pub fn fix_login_item() {
+    let Some(app) = bundle_path().filter(|a| in_applications(a)) else { return };
+    if let Ok(plist) = std::fs::read_to_string(launch_agent()) {
+        if !plist_points_to(&plist, &app) { let _ = set_login_item(true); }
     }
 }
 
-/// What macOS kept for the old bundle identifier and name: preferences, saved window state, caches, crash reports.
-fn remove_old_traces() {
-    let lib = home().join("Library");
-    if !lib.is_absolute() { return; }
-    let _ = std::fs::remove_file(lib.join(format!("Preferences/{OLD_BUNDLE_ID}.plist")));
-    let _ = std::fs::remove_dir_all(lib.join(format!("Saved Application State/{OLD_BUNDLE_ID}.savedState")));
-    let _ = std::fs::remove_dir_all(lib.join(format!("Caches/{OLD_BUNDLE_ID}")));
-    let remove_matching = |dir: PathBuf, matches: fn(&str) -> bool| {
-        let Ok(entries) = std::fs::read_dir(dir) else { return };
-        for e in entries.flatten() {
-            if e.file_name().to_str().is_some_and(matches) { let _ = std::fs::remove_file(e.path()); }
-        }
-    };
-    remove_matching(lib.join("Logs/DiagnosticReports"), is_old_crash_report);
-    remove_matching(lib.join("Application Support/CrashReporter"), is_old_crash_reporter_plist);
-}
-
-/// Moves over from KakaoAdHide, at every start (each step first checks, cheaply, whether there is anything to do;
-/// failures are silent and tried again next time): (1) the old app, (2) its data, (3) the login item, (4) what
-/// macOS kept under the old names. Only for the app installed in Applications: a copy run from the disk image or a
-/// bare binary (cargo run) changes nothing.
-pub fn migrate_old() {
-    let Some(app) = bundle_path().filter(|a| in_applications(a)) else { return };
-    remove_old_apps(&app);
-    move_old_data();
-    move_login_item(&app);
-    remove_old_traces();
-}
-
 /// What an interrupted update leaves next to the app (#19): REPLACE_SCRIPT's `.TalkNap.app.update-<pid>` and
-/// `.TalkNap.app.previous-<pid>` (and the same with KakaoAdHide.app, for an update that renamed the app). Hidden, so
+/// `.TalkNap.app.previous-<pid>`. Hidden, so
 /// nobody would know. Removed at start unless the script that made them (pid in the name) still runs. Only next to
 /// the app installed in Applications.
 pub fn remove_update_leftovers() {
@@ -485,12 +347,10 @@ pub fn remove_update_leftovers() {
 
 /// The swap script's pid in the name of what it leaves (`.TalkNap.app.update-123`), None for any other name.
 fn leftover_pid(name: &str) -> Option<i32> {
-    [APP_NAME, OLD_APP_NAME].iter().find_map(|app| {
-        let rest = name.strip_prefix('.')?.strip_prefix(app)?;
-        let pid = rest.strip_prefix(".update-").or_else(|| rest.strip_prefix(".previous-"))?;
-        if pid.is_empty() || !pid.bytes().all(|b| b.is_ascii_digit()) { return None; }
-        pid.parse().ok().filter(|&p| p > 0)
-    })
+    let rest = name.strip_prefix('.')?.strip_prefix(APP_NAME)?;
+    let pid = rest.strip_prefix(".update-").or_else(|| rest.strip_prefix(".previous-"))?;
+    if pid.is_empty() || !pid.bytes().all(|b| b.is_ascii_digit()) { return None; }
+    pid.parse().ok().filter(|&p| p > 0)
 }
 
 /// Whether process `pid` exists (also one of another user's: EPERM).
@@ -509,59 +369,35 @@ fn lock(f: &std::fs::File) -> bool {
     unsafe { flock(f.as_raw_fd(), LOCK_EX | LOCK_NB) == 0 }
 }
 
-/// KakaoAdHide's lock file (2.6.0 and earlier take the same kind of lock on it while they run), opened if it
-/// exists. None when there is none or it can't be opened: then no old copy is counted as running.
-fn open_old_lock() -> Option<std::fs::File> {
-    let path = old_data_dir().join("lock");
-    if !path.is_absolute() { return None; }
-    std::fs::OpenOptions::new().write(true).open(path).ok()
-}
-
-/// A KakaoAdHide is running (holds its lock).
-fn old_copy_running() -> bool { open_old_lock().is_some_and(|f| !lock(&f)) }
-
 /// Whether a TalkNap (another process: this one hasn't taken the lock yet) holds our lock.
 fn copy_running() -> bool {
     std::fs::File::open(data_dir().join("lock")).is_ok_and(|f| !lock(&f))
 }
 
-/// Held for the life of the process: a second instance finds it locked and quits. A running KakaoAdHide counts as
-/// a first instance too (it serves the blank ad on port 443 with its own certificate): then this one quits, as a
-/// second KakaoAdHide did. That only happens when this copy isn't the installed one (run from the disk image), or
-/// when an old copy runs from somewhere else: migrate_old has stopped the installed old app and waited until it
-/// exited (remove_old_apps: SIGTERM, up to 5 s, then SIGKILL, up to 2 s). The old lock, when there is one, is held
-/// as well, so a KakaoAdHide started later quits.
+/// Held for the life of the process: a second instance finds it locked and quits.
 pub fn single_instance() -> Option<std::fs::File> {
-    let old = open_old_lock();
-    if old.as_ref().is_some_and(|o| !lock(o)) { return None; }
     let _ = std::fs::create_dir_all(data_dir());
     let f = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(data_dir().join("lock")).ok()?;
-    if !lock(&f) { return None; }   // `old` is closed here, unlocked: started_again looks at who holds it
-    std::mem::forget(old);   // kept locked for the life of the process
+    if !lock(&f) { return None; }
     Some(f)
 }
 
-/// Started by hand while another copy holds the lock (#18). A TalkNap that answers (`signal_running`) says on
-/// screen that it runs. The old KakaoAdHide never answers, nor does a TalkNap that hangs or predates the answer
-/// (2.7.0): then this copy offers to stop it, or says where it runs. True once it was stopped: take the lock again.
+/// Started by hand while another copy holds the lock (#18). A copy that answers (`signal_running`) says on screen
+/// that it runs. One that hangs doesn't: then this copy offers to stop it, or says where it runs. True once it was
+/// stopped: take the lock again.
 pub fn started_again() -> bool {
-    let (name, bundle_id, running): (&str, &str, fn() -> bool) = if copy_running() {
-        let before = answered_at();
-        signal_running();
-        if wait_answer(&before) { return false; }
-        ("TalkNap이", BUNDLE_ID, copy_running)
-    } else if old_copy_running() {
-        ("KakaoAdHide가", OLD_BUNDLE_ID, old_copy_running)
-    } else {
-        return true;   // it has just quit
-    };
-    let Some(app) = running_app(bundle_id) else {
+    if !copy_running() { return true; }   // it has just quit
+    let before = answered_at();
+    signal_running();
+    if wait_answer(&before) { return false; }
+    let name = "TalkNap이";
+    let Some(app) = running_app(BUNDLE_ID) else {
         crate::ui::error(&crate::notices::other_copy_unknown(name));
         return false;
     };
     if !crate::ui::ask(&crate::notices::other_copy_running(name, &app.display().to_string())) { return false; }
-    stop_app(&app, running);
-    !running()
+    stop_app(&app, copy_running);
+    !copy_running()
 }
 
 /// The running copy touches this file when it's told it was started again, so the new copy knows it answered.
@@ -659,11 +495,10 @@ pub fn first_run() {
 
 pub fn uninstall(_quiet: bool) -> Result<(), String> {
     let r = setup::undo();
+    remove_leftover_certificates();
     let _ = set_login_item(false);
-    let _ = std::fs::remove_file(launch_agent_for(OLD_BUNDLE_ID));
-    for dir in [data_dir(), old_data_dir()] {
-        if dir.is_absolute() { let _ = std::fs::remove_dir_all(dir); }
-    }
+    let dir = data_dir();
+    if dir.is_absolute() { let _ = std::fs::remove_dir_all(dir); }
     if let Some(app) = bundle_path() {
         let _ = Command::new("/usr/bin/osascript")
             .arg("-e").arg("on run argv\n tell application \"Finder\" to delete (POSIX file (item 1 of argv) as alias)\nend run")
@@ -1148,7 +983,7 @@ mod tests {
     fn update_leftover_names() {
         assert_eq!(leftover_pid(".TalkNap.app.update-123"), Some(123));
         assert_eq!(leftover_pid(".TalkNap.app.previous-45"), Some(45));
-        assert_eq!(leftover_pid(".KakaoAdHide.app.update-6"), Some(6));
+        assert_eq!(leftover_pid(".KakaoAdHide.app.update-6"), None);
         for other in ["TalkNap.app", ".TalkNap.app", ".TalkNap.app.update-", ".TalkNap.app.update-12a", ".TalkNap.app.update-0",
                       ".TalkNap.app.update--1", ".Other.app.update-12", "TalkNap.app.update-12", ".TalkNap.app.backup-12"] {
             assert_eq!(leftover_pid(other), None, "{other}");
@@ -1282,7 +1117,7 @@ mod tests {
     #[test]
     fn login_agent_points_elsewhere() {
         let new = Path::new("/Applications/TalkNap.app");
-        assert!(!plist_points_to(&login_agent_plist(Path::new("/Applications/KakaoAdHide.app")), new));
+        assert!(!plist_points_to(&login_agent_plist(Path::new("/Users/a/Applications/TalkNap.app")), new));
         assert!(plist_points_to(&login_agent_plist(new), new));
         let odd = Path::new("/Users/a/Applications/R&D <x>/TalkNap.app");
         assert!(login_agent_plist(odd).contains("R&amp;D &lt;x&gt;"));
@@ -1295,38 +1130,16 @@ mod tests {
     }
 
     #[test]
-    fn old_app_only_with_old_bundle_id() {
-        assert!(is_old_app(OLD_BUNDLE_ID));
-        assert!(!is_old_app(BUNDLE_ID));
-        assert!(!is_old_app(""));
-        assert!(!is_old_app("com.kakao.KakaoTalkMac"));
-    }
-
-    #[test]
     fn accepted_pair_is_talknap() {
         assert_eq!(requirement(BUNDLE_ID, SIGNING_CERT_SHA1),
             "identifier \"io.github.pandemoniummm.TalkNap\" and certificate leaf = H\"82E7C479987E47FEAA2A457F64A8F09205F0CA77\"");
-        assert_ne!(old_data_dir(), data_dir());
-        assert!(data_dir().ends_with("TalkNap") && old_data_dir().ends_with("KakaoAdHide"));
-        assert_ne!(launch_agent_for(OLD_BUNDLE_ID), launch_agent());
+        assert!(data_dir().ends_with("TalkNap") && launch_agent().ends_with("io.github.pandemoniummm.TalkNap.plist"));
     }
 
     #[test]
     fn pkill_pattern_is_literal() {
-        assert_eq!(regex_escape("/Applications/KakaoAdHide.app"), r"/Applications/KakaoAdHide\.app");
+        assert_eq!(regex_escape("/Applications/TalkNap.app"), r"/Applications/TalkNap\.app");
         assert_eq!(regex_escape("/Users/a (b)/[x]+$"), r"/Users/a \(b\)/\[x\]\+\$");
-    }
-
-    #[test]
-    fn old_traces_by_name() {
-        assert!(is_old_crash_report("KakaoAdHide-2026-11-25-101010.ips"));
-        assert!(is_old_crash_report("KakaoAdHide_2026-11-25-101010_Mac.crash"));
-        assert!(!is_old_crash_report("TalkNap-2026-11-25-101010.ips"));
-        assert!(!is_old_crash_report("KakaoAdHideX-1.ips"));
-        assert!(!is_old_crash_report("KakaoTalk-2026-11-25-101010.ips"));
-        assert!(is_old_crash_reporter_plist("KakaoAdHide_0A1B2C.plist"));
-        assert!(!is_old_crash_reporter_plist("KakaoAdHide_0A1B2C.txt"));
-        assert!(!is_old_crash_reporter_plist("TalkNap_0A1B2C.plist"));
     }
 
     // Run by hand against disk images made by packaging/macos/build.sh --dmg:

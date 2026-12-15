@@ -10,9 +10,6 @@
 //!       Checks the file (signature, platform) and that its default entry is this package (exit 0 verified, 1 not).
 //!   feed-sign pick <next.json> <windows|macos> <version>
 //!       Prints the `version` of the entry a copy at <version> would take (the rule of `Next::choose`).
-//!   feed-sign bridge <package> <version> <tag> <feed.json>
-//!       Writes the bridge feed (feed-*.json) that 2.6.0 and 2.7.0 installs read: version, url, size, sha256,
-//!       page and signature_ed25519 over "TalkNap\n<version>\n<sha256>".
 //!   feed-sign keygen <private-key-file>
 //!       New key pair: writes the private key (PKCS#8, base64) to the file and prints the public key for
 //!       src/keys.rs. The private key is never printed.
@@ -35,7 +32,7 @@ use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: feed-sign keygen <file> | next <package> <version> <tag> <windows|macos> <next.json> [--via <via.json>] | units <next.json> <windows|macos> [ids-file] | verify <next.json> <package> <windows|macos> | pick <next.json> <windows|macos> <version> | bridge <package> <version> <tag> <feed.json> [--key-file <file>]";
+const USAGE: &str = "usage: feed-sign keygen <file> | next <package> <version> <tag> <windows|macos> <next.json> [--via <via.json>] | units <next.json> <windows|macos> [ids-file] | verify <next.json> <package> <windows|macos> | pick <next.json> <windows|macos> <version> [--key-file <file>]";
 
 /// Takes `--name <value>` out of the arguments.
 fn take_opt(args: Vec<String>, name: &str) -> (Vec<String>, Option<String>) {
@@ -63,8 +60,6 @@ fn main() -> ExitCode {
         ["verify", file, package, platform] => verify(Path::new(file), Path::new(package), platform, keys)
             .map(|()| println!("{file} verifies against {package}")),
         ["pick", file, platform, version] => pick(Path::new(file), platform, version, keys).map(|v| println!("{v}")),
-        ["bridge", package, version, tag, out] => signing_key(key_file.as_deref())
-            .and_then(|k| bridge(Path::new(package), version, tag, Path::new(out), &k, keys)),
         _ => Err(USAGE.into()),
     };
     match r {
@@ -109,17 +104,6 @@ fn read_feed(path: &Path) -> Result<Map<String, Value>, String> {
         Value::Object(m) => Ok(m),
         _ => Err(format!("{}: not a JSON object", path.display())),
     }
-}
-
-fn write_feed(path: &Path, feed: &Map<String, Value>) -> R {
-    let text = serde_json::to_string_pretty(feed).map_err(|e| e.to_string())?;
-    std::fs::write(path, text + "\n").map_err(|e| format!("{}: {e}", path.display()))
-}
-
-/// What the bridge feed's `signature_ed25519` signs, the message 2.6.0 and 2.7.0 installs check:
-/// "TalkNap\n<version>\n<sha256 lowercase>". Must not change.
-fn bridge_message(version: &str, sha256_hex: &str) -> Vec<u8> {
-    format!("TalkNap\n{version}\n{}", sha256_hex.to_ascii_lowercase()).into_bytes()
 }
 
 fn check_platform(platform: &str) -> R {
@@ -244,26 +228,6 @@ fn pick(path: &Path, platform: &str, current: &str, keys: &[&str]) -> Result<Str
     Ok(n.choose(&current).version.clone())
 }
 
-/// The feed-*.json 2.6.0 and 2.7.0 read: one release, signed with `bridge_message`.
-fn bridge(package: &Path, version: &str, tag: &str, out: &Path, key: &Ed25519KeyPair, keys: &[&str]) -> R {
-    check_version_tag(version, tag)?;
-    let name = package.file_name().and_then(|n| n.to_str()).ok_or("no file name")?;
-    let (sha, size) = hash_package(package)?;
-    let msg = bridge_message(version, &sha);
-    let sig = B64.encode(key.sign(&msg).as_ref());
-    if !feed::ed25519_valid(&msg, &sig, keys) { return Err("the new signature does not verify".into()); }
-    let mut f = Map::new();
-    f.insert("version".into(), version.into());
-    f.insert("url".into(), format!("{}{tag}/{name}", feed::ASSET_PREFIX).into());
-    f.insert("size".into(), size.into());
-    f.insert("sha256".into(), sha.into());
-    f.insert("page".into(), format!("https://github.com/{}/releases/tag/{tag}", feed::REPO).into());
-    f.insert("signature_ed25519".into(), sig.into());
-    write_feed(out, &f)?;
-    println!("wrote {} (version {version})", out.display());
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -298,11 +262,6 @@ mod tests {
         let p = dir.join("via.json");
         std::fs::write(&p, serde_json::to_string(&Value::Array(entries)).unwrap()).unwrap();
         p
-    }
-
-    #[test]
-    fn bridge_message_is_the_2_6_0_message() {
-        assert_eq!(bridge_message("2.7.1", "AB"), b"TalkNap\n2.7.1\nab".to_vec());
     }
 
     #[test]
@@ -389,7 +348,6 @@ mod tests {
         let out = d.join("out.json");
         assert!(next(&package, "2.7.1", "v2.7.2", "windows", &out, None, &key, &keys).is_err());
         assert!(next(&package, "2.7.1", "2.7.1", "windows", &out, None, &key, &keys).is_err());
-        assert!(bridge(&package, "2.7.1", "v2.7.2", &out, &key, &keys).is_err());
         assert!(!out.exists());
         std::fs::remove_dir_all(d).unwrap();
     }
@@ -447,24 +405,6 @@ mod tests {
         let wrong = ["AAAA"];
         assert!(units(&out, "windows", Some(&ids), &key, &wrong).is_err());
         assert_eq!(std::fs::read(&out).unwrap(), before);
-        std::fs::remove_dir_all(d).unwrap();
-    }
-
-    #[test]
-    fn bridge_feed_matches_the_old_format() {
-        let (d, package) = dir("bridge");
-        let (key, public) = test_key();
-        let keys = [public.as_str()];
-        let out = d.join("feed.json");
-        bridge(&package, "2.7.1", "v2.7.1", &out, &key, &keys).unwrap();
-        let f = read_feed(&out).unwrap();
-        assert_eq!(f.keys().map(String::as_str).collect::<Vec<_>>(), ["version", "url", "size", "sha256", "page", "signature_ed25519"]);
-        assert_eq!(f["version"], "2.7.1");
-        assert_eq!(f["url"], "https://github.com/pandemoniummm/TalkNap/releases/download/v2.7.1/pkg.exe");
-        assert_eq!(f["page"], "https://github.com/pandemoniummm/TalkNap/releases/tag/v2.7.1");
-        assert_eq!(f["size"], 1);
-        let sha = f["sha256"].as_str().unwrap();
-        assert!(feed::ed25519_valid(&bridge_message("2.7.1", sha), f["signature_ed25519"].as_str().unwrap(), &keys));
         std::fs::remove_dir_all(d).unwrap();
     }
 }

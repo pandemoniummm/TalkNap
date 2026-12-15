@@ -5,9 +5,7 @@ name: units
 # after the new id is in ad-units/<platform>.txt on main. The apps pick the list up at their next update check.
 # The feeds' other fields and their signatures stay as they are.
 #
-# Only next-*.json (2.7.1 and later, "TalkNap-units" messages) is re-signed. feed-*.json, update-*.json and
-# latest-*.json are the fixed bridge files (packaging/bridge/), carried byte for byte: the versions reading them
-# update to their bridge release first and then read next-*.json.
+# next-*.json ("TalkNap-units" messages) is the only feed the apps read (2.7.1 and later).
 
 on:
   workflow_dispatch:

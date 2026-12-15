@@ -77,7 +77,7 @@ const TOP_RECT: &str = r#"<rect x="3" y="4" width="18" height="6.5" rx="3.25"/>"
 const STROKE: f64 = 2.0;   // Windows: 3 px at 100%, as KakaoTalk's icon lines (2.7 to 3.2 px measured)
 
 /// The blank ad. With `menu` (the server's menu token) it also shows the menu button; clicking it asks MENU_URL on
-/// this computer's KakaoAdHide, which opens its menu at the cursor. That one request is the only one the page can
+/// this computer's TalkNap, which opens its menu at the cursor. That one request is the only one the page can
 /// make, and only when clicked. Without `menu`: no button, no requests at all.
 pub fn html(menu: Option<&str>) -> String {
     let ((sn, sd), (inum, iden)) = (SIDEBAR_PER_SLOT, ICON_PER_SLOT);
@@ -160,7 +160,7 @@ const SEND_WIDTH: bool = cfg!(target_os = "macos");
 /// KakaoTalk's ad placements that get the blank ad: the bottom banner, which can't be removed, only filled.
 /// Every other placement (Windows: a popup by the tray, DAN-eKQJX7uDDGCZU531 on KakaoTalk 26.10) gets no ad, so
 /// it doesn't open. The ids are in ad-units/<platform>.txt; the signed update feed can add ids later (#10), in
-/// case KakaoTalk changes the banner's id between KakaoAdHide releases.
+/// case KakaoTalk changes the banner's id between TalkNap releases.
 /// macOS: only the bottom banner (DAN-ECTpSP1g9fCcyreq on KakaoTalk for Mac 26.10) was ever requested, also on
 /// the first start of the day, so every placement keeps the blank ad.
 #[cfg(windows)]

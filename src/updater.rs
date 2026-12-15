@@ -3,7 +3,7 @@
 //! A minute after start and then once a day the latest release's next-<platform>.json is read (signature checked
 //! first, feed.rs) and the entry this version should take is picked. Nothing is downloaded until the user picks
 //! the update. Then the package is downloaded, checked against that entry (feed.rs) and installed by the
-//! platform: Windows runs the new exe, which installs itself like KakaoAdHide 1.0.0's did; macOS also checks the
+//! platform: Windows runs the new exe, which installs itself as the first install did; macOS also checks the
 //! app's code signature and swaps the bundle (platform::install_update).
 //! Requests carry only "User-Agent: TalkNap/<version>".
 //!

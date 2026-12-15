@@ -1,9 +1,7 @@
 //! The via feed (next-windows.json / next-macos.json, from 2.7.1) and its verification.
 //!
 //! A short signed list of releases, each a step an old copy can take on its way to the newest one (`Next::choose`).
-//! Copies before 2.7.1 read feed-<platform>.json (2.6.0), update-<platform>.json (2.5.2) or latest-<platform>.json
-//! (before 2.5.2) instead. Those files stay pinned to the bridge releases (packaging/bridge/), so those copies first
-//! update to the bridge and then follow next-<platform>.json.
+//! Copies before 2.7.1 read other files, which are no longer published: they don't update any more.
 //!
 //! See docs/update-feed.md:
 //!   - the download link must point into this repository's releases,
@@ -29,14 +27,6 @@ pub const ASSET_PREFIX: &str = "https://github.com/pandemoniummm/TalkNap/release
 pub const TEST_FEED: &str = env!("TALKNAP_TEST_FEED", "test-feed builds need TALKNAP_TEST_FEED, e.g. http://127.0.0.1:8765/");
 #[cfg(feature = "test-feed")]
 pub const ASSET_PREFIX: &str = concat!(env!("TALKNAP_TEST_FEED"), "releases/download/");
-/// The repository's old name. The bridge feeds (update-*.json, latest-*.json) keep pointing here because the copies
-/// before 2.6.0 accept only this prefix (GitHub redirects it), and this copy still accepts it.
-pub const OLD_ASSET_PREFIX: &str = "https://github.com/pandemoniummm/KakaoAdHide/releases/download/";
-/// Download prefixes this copy accepts: the repository under its new name and under its old name.
-#[cfg(not(feature = "test-feed"))]
-pub const ASSET_PREFIXES: &[&str] = &[ASSET_PREFIX, OLD_ASSET_PREFIX];
-#[cfg(feature = "test-feed")]
-pub const ASSET_PREFIXES: &[&str] = &[ASSET_PREFIX];
 pub const RELEASES_PAGE: &str = "https://github.com/pandemoniummm/TalkNap/releases/latest";
 
 #[derive(Debug, PartialEq)]
@@ -159,7 +149,7 @@ impl Release {
 
 /// Download links must point into this repository's releases, with no `..`.
 fn check_asset_url(url: &str) -> Result<(), VerifyError> {
-    let inside = ASSET_PREFIXES.iter().any(|p| url.starts_with(p) && !url[p.len()..].contains(".."));
+    let inside = url.starts_with(ASSET_PREFIX) && !url[ASSET_PREFIX.len()..].contains("..");
     if inside { Ok(()) } else { Err(VerifyError::OutsideRepository) }
 }
 
@@ -298,12 +288,11 @@ mod tests {
     #[test]
     fn asset_prefixes_and_unit_messages() {
         let mut r = rel(None, "2.7.0");
-        r.url = format!("{OLD_ASSET_PREFIX}v2.6.0/KakaoAdHide-windows.exe");
-        assert_eq!(r.check_url(), Ok(()));   // the old repository name is still accepted
+        r.url = "https://github.com/pandemoniummm/KakaoAdHide/releases/download/v2.6.0/KakaoAdHide-windows.exe".into();
+        assert_eq!(r.check_url(), Err(VerifyError::OutsideRepository));   // the old repository name is no longer accepted
         r.url = "https://github.com/pandemoniummm/TalkNapX/releases/download/v1/x.exe".into();
         assert_eq!(r.check_url(), Err(VerifyError::OutsideRepository));
         assert_eq!(ASSET_PREFIX, "https://github.com/pandemoniummm/TalkNap/releases/download/");
-        assert_eq!(ASSET_PREFIXES, [ASSET_PREFIX, OLD_ASSET_PREFIX]);
         assert_eq!(units_message("macos", &["DAN-a".into()]), b"TalkNap-units\nmacos\nDAN-a".to_vec());
         let (k, public) = test_key();
         let units = vec!["DAN-a".to_string()];
