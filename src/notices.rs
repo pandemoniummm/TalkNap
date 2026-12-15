@@ -192,7 +192,7 @@ pub mod menu {
     pub const CHANGES: &str = "변경 내역 보기";
     pub const SKIP: &str = "이 버전 건너뛰기";
     pub const CHECK: &str = "업데이트 확인";
-    pub const AUTO_CHECK: &str = "업데이트 자동 확인";
+    pub const AUTO_UPDATE: &str = "자동 업데이트";
     pub const LOGIN: &str = "로그인할 때 실행";
     pub const RESTART_KAKAO: &str = "카카오톡 다시 시작";
     pub const UNINSTALL: &str = "TalkNap 제거…";

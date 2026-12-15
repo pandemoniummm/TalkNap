@@ -1,8 +1,9 @@
 //! Update check and download (the install step is per platform).
 //!
 //! A minute after start and then once a day the latest release's next-<platform>.json is read (signature checked
-//! first, feed.rs) and the entry this version should take is picked. Nothing is downloaded until the user picks
-//! the update. Then the package is downloaded, checked against that entry (feed.rs) and installed by the
+//! first, feed.rs) and the entry this version should take is picked. With automatic update on (the default), a
+//! version found by the daily check is installed without asking; otherwise, or from the menu's check, nothing is
+//! downloaded until the user picks the update. Then the package is downloaded, checked against that entry (feed.rs) and installed by the
 //! platform: Windows runs the new exe, which installs itself as the first install did; macOS also checks the
 //! app's code signature and swaps the bundle (platform::install_update).
 //! Requests carry only "User-Agent: TalkNap/<version>".
@@ -10,7 +11,7 @@
 //! The file may also carry the bottom banner's ad placement ids, signed on their own; verified ones are kept in
 //! the BannerUnits setting (banner::is_bottom_banner).
 //!
-//! Settings: UpdateCheck ("0" turns the check off), SkippedVersion, NotifiedVersion, LastVersion, BannerUnits.
+//! Settings: UpdateCheck ("0" turns automatic update off: no daily check), SkippedVersion, NotifiedVersion, LastVersion, BannerUnits.
 
 use crate::feed::{self, Next, Release, Version, VerifyError};
 use crate::{platform, VERSION};
