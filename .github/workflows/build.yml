@@ -48,6 +48,21 @@ jobs:
             dist/TalkNap.exe
             dist/SHA256SUMS.txt
 
+      # Every question and error box (examples/dialogs.rs --shots), uploaded as dialogs-<OS>, so a wording change can
+      # be seen in the pull request without either computer (#61). Pull requests only; a failed capture doesn't fail
+      # the job.
+      - name: Capture dialogs
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        run: cargo run --locked --example dialogs -- --shots shots
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'pull_request'
+        with:
+          name: dialogs-${{ runner.os }}
+          path: shots/
+          if-no-files-found: ignore
+
   build-macos:
     runs-on: macos-15
     timeout-minutes: 30
@@ -75,6 +90,21 @@ jobs:
         with:
           name: TalkNap-macos
           path: dist/TalkNap.dmg
+
+      # Every question and error box (examples/dialogs.rs --shots), uploaded as dialogs-<OS>, so a wording change can
+      # be seen in the pull request without either computer (#61). Pull requests only; a failed capture doesn't fail
+      # the job.
+      - name: Capture dialogs
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        run: cargo run --locked --example dialogs -- --shots shots
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'pull_request'
+        with:
+          name: dialogs-${{ runner.os }}
+          path: shots/
+          if-no-files-found: ignore
 
   # Known vulnerabilities in the dependencies (RustSec advisory database). Fails on a vulnerability; warnings
   # (unmaintained, unsound) are shown but don't fail, as the two current ones are in Linux-only crates.
