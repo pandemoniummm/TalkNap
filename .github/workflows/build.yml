@@ -163,7 +163,7 @@ jobs:
           MACOS_SIGNING_PASSWORD: ${{ secrets.MACOS_SIGNING_PASSWORD_TALKNAP }}
         run: |
           # (build.sh reads MACOS_SIGNING_P12 / MACOS_SIGNING_PASSWORD; they hold the TalkNap certificate here)
-          [[ -n "$MACOS_SIGNING_P12" && -n "$MACOS_SIGNING_PASSWORD" ]] || { echo 'MACOS_SIGNING_P12_TALKNAP or MACOS_SIGNING_PASSWORD_TALKNAP secret is not set (tools/new-macos-signing-cert.sh --name TalkNap --set-secret)'; exit 1; }
+          [[ -n "$MACOS_SIGNING_P12" && -n "$MACOS_SIGNING_PASSWORD" ]] || { echo 'MACOS_SIGNING_P12_TALKNAP or MACOS_SIGNING_PASSWORD_TALKNAP secret is not set (tools/new-macos-signing-cert.sh --set-secret)'; exit 1; }
           packaging/macos/build.sh --dmg --version "$VERSION"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
