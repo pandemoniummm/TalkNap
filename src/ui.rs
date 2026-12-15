@@ -63,7 +63,7 @@ enum UserEvent {
 }
 
 #[derive(Clone, Copy)]
-enum Action { Setup, RestartKakao, Check, Update, Changes, Skip, AutoCheck, Login, Uninstall, Quit }
+enum Action { Setup, RestartKakao, Check, Update, Changes, Skip, AutoUpdate, Login, Uninstall, Quit }
 
 struct Items {
     _status: MenuItem,
@@ -73,7 +73,7 @@ struct Items {
     changes: MenuItem,
     skip: MenuItem,
     check: MenuItem,
-    auto_check: CheckMenuItem,
+    auto_update: CheckMenuItem,
     login: CheckMenuItem,
     uninstall: MenuItem,
     quit: MenuItem,
@@ -112,7 +112,7 @@ impl App {
         let changes = MenuItem::new(m::CHANGES, false, None);
         let skip = MenuItem::new(m::SKIP, false, None);
         let check = MenuItem::new(m::CHECK, true, None);
-        let auto_check = CheckMenuItem::new(m::AUTO_CHECK, true, updater::enabled(), None);
+        let auto_update = CheckMenuItem::new(m::AUTO_UPDATE, true, updater::enabled(), None);
         let login = CheckMenuItem::new(m::LOGIN, cfg!(target_os = "macos"), platform::login_item_enabled(), None);
         let uninstall = MenuItem::new(m::UNINSTALL, true, None);
         let quit = MenuItem::new(m::QUIT, true, None);
@@ -129,10 +129,10 @@ impl App {
         } else {
             let _ = menu.append(&check);
         }
-        let _ = menu.append(&auto_check);
+        let _ = menu.append(&auto_update);
         if cfg!(target_os = "macos") { let _ = menu.append(&login); }
         let _ = menu.append_items(&[&PredefinedMenuItem::separator(), &uninstall, &quit]);
-        self.items = Some(Items { _status: status, setup, restart_kakao, update, changes, skip, check, auto_check, login, uninstall, quit });
+        self.items = Some(Items { _status: status, setup, restart_kakao, update, changes, skip, check, auto_update, login, uninstall, quit });
         menu
     }
 
@@ -338,6 +338,15 @@ impl App {
             Ok(Check::Available(f)) => {
                 let skipped = updater::skipped().as_deref() == Some(f.version.as_str());
                 if !interactive && skipped { return false; }
+                // automatic update (#37): found by the daily check (only made while it's on), installed without
+                // asking; the new copy says "업데이트 완료". If it can't, ask as before.
+                if !interactive && platform::can_update_in_place() {
+                    crate::server::note(&format!("update {}: installing automatically", f.version));
+                    match platform::install_update(&f) {
+                        Ok(()) => { crate::server::note(&format!("update {}: verified, handing over", f.version)); return true; }
+                        Err(e) => crate::server::note(&format!("update {} failed: {e}", f.version)),
+                    }
+                }
                 self.pending = Some(f.clone());
                 self.refresh();
                 let first_notice = updater::notified().as_deref() != Some(f.version.as_str());
@@ -372,7 +381,7 @@ impl App {
         let items = self.items.as_ref()?;
         [
             (items.setup.id(), Action::Setup), (items.restart_kakao.id(), Action::RestartKakao), (items.check.id(), Action::Check), (items.update.id(), Action::Update),
-            (items.changes.id(), Action::Changes), (items.skip.id(), Action::Skip), (items.auto_check.id(), Action::AutoCheck),
+            (items.changes.id(), Action::Changes), (items.skip.id(), Action::Skip), (items.auto_update.id(), Action::AutoUpdate),
             (items.login.id(), Action::Login), (items.uninstall.id(), Action::Uninstall), (items.quit.id(), Action::Quit),
         ].into_iter().find(|(i, _)| *i == id).map(|(_, a)| a)
     }
@@ -416,7 +425,7 @@ impl App {
                 if let Some(f) = self.pending.take() { updater::skip(&f.version); }
                 self.refresh();
             }
-            Some(Action::AutoCheck) => { updater::set_enabled(!updater::enabled()); self.refresh(); }
+            Some(Action::AutoUpdate) => { updater::set_enabled(!updater::enabled()); self.refresh(); }
             Some(Action::Login) => {
                 let on = !platform::login_item_enabled();
                 match platform::set_login_item(on) {
