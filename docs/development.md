@@ -93,7 +93,7 @@ packaging/macos/build.sh --dmg   # macOS: target/TalkNap.app, dist/TalkNap.dmg
 powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1   # Windows: dist\TalkNap.exe
 ```
 
-질문·오류 창을 모두 차례로 띄워 문구와 버튼을 볼 때는 `cargo run --example dialogs`(제목에 든 말로 고르기: `-- 업데이트`)를 씁니다. 앱과 같은 코드로 창만 띄우고, 설치나 설정은 하지 않습니다. `-- --shots <폴더>`는 창마다 따로 띄워 캡처하고 닫습니다(Windows는 창만, macOS는 화면 전체). 창 문구가 있는 파일(`notices.rs`, `ui.rs`, `platform/`)을 바꾼 PR에서는 `dialogs` 워크플로가 두 플랫폼 캡처를 Actions 결과 파일(`dialogs-Windows`, `dialogs-macOS`)로 올립니다. 필수 검사가 아니라 머지를 막지 않습니다.
+질문·오류 창을 모두 차례로 띄워 문구와 버튼을 볼 때는 `cargo run --example dialogs`(제목에 든 말로 고르기: `-- 업데이트`)를 씁니다. 앱과 같은 코드로 창만 띄우고, 설치나 설정은 하지 않습니다. `-- --shots <폴더>`는 창마다 따로 띄워 캡처하고 닫습니다(Windows는 창만, macOS는 화면 전체). PR에서는 `build` 워크플로의 두 빌드 작업이 빌드 뒤에 캡처해 Actions 결과 파일(`dialogs-Windows`, `dialogs-macOS`)로 올립니다. 캡처가 실패해도 빌드 작업은 실패하지 않습니다.
 
 macOS에서 그냥 빌드하면 ad-hoc 서명이라 릴리스 앱과 서로 업데이트할 수 없습니다. 릴리스 인증서로 서명하려면 `--sign-p12 ~/.keys/talknap-macos-signing.p12 --sign-password-file ~/.keys/talknap-macos-signing.password`를 붙입니다.
 
