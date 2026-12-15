@@ -68,6 +68,10 @@ fn main() {
 
 /// Opens box `n` in a child process, captures it and closes it.
 fn shoot(n: usize, file: &Path) -> Result<(), String> {
+    // macOS: UserNotificationCenter, killed after the previous box, is started again by launchd at most every 10
+    // seconds; sooner, the next box doesn't show (2 s apart, only every 4th or 5th was on screen).
+    #[cfg(target_os = "macos")]
+    if n > 0 { std::thread::sleep(Duration::from_secs(10)); }
     let mut child = Command::new(std::env::current_exe().map_err(|e| e.to_string())?)
         .args(["--one", &n.to_string()]).spawn().map_err(|e| e.to_string())?;
     std::thread::sleep(Duration::from_secs(2));
