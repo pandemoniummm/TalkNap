@@ -39,6 +39,29 @@ const UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstal
 const KAKAO_RUN_VALUE: &str = "KakaoTalk";
 /// The AppUserModelID notifications are shown under; registered so they read "TalkNap" (removed on uninstall).
 const NOTIFY_APP_ID: &str = "pandemoniummm.TalkNap";
+/// Whether the taskbar is light (Settings → Personalization → Colors): the tray icon is drawn to match.
+pub fn taskbar_is_light() -> bool {
+    RegKey::predef(HKEY_CURRENT_USER)
+        .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")
+        .and_then(|k| k.get_value::<u32, _>("SystemUsesLightTheme"))
+        .is_ok_and(|v| v != 0)
+}
+
+/// Calls `changed` when the taskbar turns light or dark. One registry value read every two seconds.
+pub fn watch_taskbar_theme(changed: impl Fn() + Send + 'static) {
+    std::thread::spawn(move || {
+        let mut light = taskbar_is_light();
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            let now = taskbar_is_light();
+            if now != light {
+                light = now;
+                changed();
+            }
+        }
+    });
+}
+
 /// Where an AppUserModelID's DisplayName and icon are registered.
 fn app_id_key(id: &str) -> String { format!(r"Software\Classes\AppUserModelId\{id}") }
 

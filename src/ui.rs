@@ -44,6 +44,9 @@ fn confirm_label(title: &str, text: &str, ok: &str, cancel: &str) -> bool {
 enum UserEvent {
     Menu(MenuId),
     UpdateChecked(Result<Check, CheckError>, bool),
+    /// The taskbar turned light or dark: redraw the tray icon.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    ThemeChanged,
     TimerCheck,
     RouteCheck,
     #[cfg_attr(not(windows), allow(dead_code))]
@@ -549,6 +552,11 @@ pub fn run(at_sign_in: bool) -> ! {
         let p = proxy.clone();
         platform::watch_show_event(move || { let _ = p.send_event(UserEvent::Reopened); });
     }
+    #[cfg(windows)]
+    {
+        let p = proxy.clone();
+        platform::watch_taskbar_theme(move || { let _ = p.send_event(UserEvent::ThemeChanged); });
+    }
     start_timers(&proxy);
 
     let mut app = App {
@@ -563,6 +571,7 @@ pub fn run(at_sign_in: bool) -> ! {
             Event::NewEvents(StartCause::Init) => { app.init(at_sign_in, target); false }
             #[cfg(any(windows, target_os = "macos"))]
             Event::UserEvent(UserEvent::ShowMenu) => { app.show_menu(); false }
+            Event::UserEvent(UserEvent::ThemeChanged) => { app.refresh(); false }
             #[cfg(any(windows, target_os = "macos"))]
             Event::UserEvent(UserEvent::InstallUpdate) => app.pending.clone().is_some_and(|f| app.install(f)),
             #[cfg(any(windows, target_os = "macos"))]
@@ -614,55 +623,62 @@ fn random_token() -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
-/// The tray (Windows) / menu bar (macOS) icon, drawn here (no image files): the app icon's shapes, a chat bubble
-/// above and the emptied ad slot dashed below (assets/icon-line.svg). Windows: the bubble in the app's mint, the
-/// slot in a grey that shows on light and dark taskbars; macOS: a template (black, tinted by the system). An
-/// outlined, grey bubble while not working; a dot when an update is waiting.
+/// The tray (Windows) / menu bar (macOS) icon, drawn here (no image files): the app's tag mark in one colour
+/// (assets/icon-line.svg). Windows: white on a dark taskbar, near black on a light one, scaled down from this one
+/// 32 px image; macOS: a template (black, tinted by the system). Outlined while not working; a dot when an update
+/// is waiting.
 fn icon(update: bool, inactive: bool) -> Icon {
-    Icon::from_rgba(icon_rgba(update, inactive), ICON_SIZE as u32, ICON_SIZE as u32).expect("icon")
+    #[cfg(windows)]
+    let light = platform::taskbar_is_light();
+    #[cfg(not(windows))]
+    let light = false;
+    Icon::from_rgba(icon_rgba(update, inactive, light), ICON_SIZE as u32, ICON_SIZE as u32).expect("icon")
 }
 
 const ICON_SIZE: usize = 32;
 
-fn icon_rgba(update: bool, inactive: bool) -> Vec<u8> {
+fn icon_rgba(update: bool, inactive: bool, light: bool) -> Vec<u8> {
     const S: usize = ICON_SIZE;
-    const GREY: [u8; 3] = [0x8a, 0x93, 0xa6];
-    let (bubble, slot, dot) = if cfg!(target_os = "macos") {
-        ([0; 3], [0; 3], [0; 3])
+    let (mark, dot): ([u8; 3], [u8; 3]) = if cfg!(target_os = "macos") {
+        ([0; 3], [0; 3])
+    } else if light {
+        ([0x1b; 3], [0xe2, 0x4e, 0x38])
     } else {
-        (if inactive { GREY } else { [0x2f, 0xb8, 0xc6] }, GREY, [0xf2, 0x55, 0x7a])
+        ([0xff; 3], [0xff, 0x6a, 0x55])
     };
-    // signed distance to a rounded rectangle (centre cx,cy, half size hw,hh, corner radius r)
-    let sdf = |x: f32, y: f32, cy: f32| {
-        let (hw, hh, r) = (12.0f32, 4.5f32, 4.5f32);
-        let (qx, qy) = ((x - 16.0).abs() - hw + r, (y - cy).abs() - hh + r);
+    // the tag: 5×8 units of 4 px, corners of 1 unit, a hole of 2 units centred 2 units from the top. Signed
+    // distance to its rounded rectangle:
+    let tag = |x: f32, y: f32| {
+        let (hw, hh, r) = (10.0f32, 16.0f32, 4.0f32);
+        let (qx, qy) = ((x - 16.0).abs() - hw + r, (y - 16.0).abs() - hh + r);
         qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - r
     };
     let mut px = vec![0u8; S * S * 4];
     for y in 0..S {
         for x in 0..S {
-            // coverage of each layer, 4x4 supersampled for smooth edges
-            let mut cover = [0f32; 3];
+            // coverage of the tag and of the dot, 4x4 supersampled for smooth edges
+            let (mut body, mut badge) = (0f32, 0f32);
             for sy in 0..4 {
                 for sx in 0..4 {
                     let (fx, fy) = (x as f32 + (sx as f32 + 0.5) / 4.0, y as f32 + (sy as f32 + 0.5) / 4.0);
-                    // the bubble (y 5..14): filled, an outline while not working
-                    let d = sdf(fx, fy, 9.5);
-                    if if inactive { (-2.6..=0.0).contains(&d) } else { d <= 0.0 } { cover[0] += 1.0 / 16.0; }
-                    // the slot (y 18..27): an outline drawn inside the edge, so it is as big as the bubble
-                    let d = sdf(fx, fy, 22.5);
-                    if (-2.6..=0.0).contains(&d) { cover[1] += 1.0 / 16.0; }
-                    // the update dot, top right
-                    if update && (fx - 27.0).hypot(fy - 5.0) <= 4.5 { cover[2] += 1.0 / 16.0; }
+                    let (d, hole) = (tag(fx, fy), (fx - 16.0).hypot(fy - 8.0) <= 4.0);
+                    // the update dot, top right, with a clear ring cut out of the tag around it
+                    let from_dot = (fx - 27.2).hypot(fy - 4.8);
+                    if update && from_dot <= 7.6 {
+                        if from_dot <= 4.8 { badge += 1.0 / 16.0; }
+                        continue;
+                    }
+                    // filled with the hole cut out; while not working, the edge only and the hole filled
+                    if if inactive { (-2.0..=0.0).contains(&d) || hole } else { d <= 0.0 && !hole } { body += 1.0 / 16.0; }
                 }
             }
-            // later layers on top: bubble, slot, dot
-            let i = (y * S + x) * 4;
-            for (a, c) in [(cover[0], bubble), (cover[1], slot), (cover[2], dot)] {
-                if a > 0.0 {
-                    px[i..i + 3].copy_from_slice(&c);
-                    px[i + 3] = px[i + 3].max((a.min(1.0) * 255.0) as u8);
+            let all = body + badge;
+            if all > 0.0 {
+                let i = (y * S + x) * 4;
+                for c in 0..3 {
+                    px[i + c] = ((f32::from(mark[c]) * body + f32::from(dot[c]) * badge) / all).round() as u8;
                 }
+                px[i + 3] = (all.min(1.0) * 255.0) as u8;
             }
         }
     }
@@ -689,7 +705,9 @@ mod tests {
     #[ignore]
     fn tray_preview() {
         for (name, update, inactive) in [("on", false, false), ("off", false, true), ("update", true, false)] {
-            std::fs::write(format!("target/tray-{name}.rgba"), super::icon_rgba(update, inactive)).unwrap();
+            for (theme, light) in [("dark", false), ("light", true)] {
+                std::fs::write(format!("target/tray-{name}-{theme}.rgba"), super::icon_rgba(update, inactive, light)).unwrap();
+            }
         }
     }
 }

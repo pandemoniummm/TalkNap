@@ -68,12 +68,13 @@ const HOVER_LIGHT: f64 = 0.06;
 #[cfg(not(target_os = "macos"))]
 const HOVER_LIGHT: f64 = 0.03;
 
-/// The bubble (the button's top shape) and the line width. macOS: filled, like the menu bar icon. KakaoTalk for
-/// Windows draws its sidebar icons in outlines, next to which a filled shape looks heavy: outlined there too.
+/// The button: the app's tag mark (assets/icon-line.svg). macOS: filled, like the menu bar icon. KakaoTalk for
+/// Windows draws its sidebar icons in outlines, next to which a filled shape looks heavy: outlined there, with a
+/// filled dot for the hole.
 #[cfg(target_os = "macos")]
-const TOP_RECT: &str = r#"<rect x="2" y="3" width="20" height="8.5" rx="4.25" fill="currentColor" stroke="none"/>"#;
+const MARK: &str = r#"<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M8.625 3h6.75a2.25 2.25 0 0 1 2.25 2.25v13.5a2.25 2.25 0 0 1-2.25 2.25h-6.75a2.25 2.25 0 0 1-2.25-2.25V5.25a2.25 2.25 0 0 1 2.25-2.25ZM12 5.25a2.25 2.25 0 1 0 0 4.5a2.25 2.25 0 1 0 0-4.5Z"/>"#;
 #[cfg(not(target_os = "macos"))]
-const TOP_RECT: &str = r#"<rect x="3" y="4" width="18" height="6.5" rx="3.25"/>"#;
+const MARK: &str = r#"<rect x="7.375" y="4" width="9.25" height="16" rx="1.25"/><circle cx="12" cy="8.5" r="1.75" fill="currentColor" stroke="none"/>"#;
 const STROKE: f64 = 2.0;   // Windows: 3 px at 100%, as KakaoTalk's icon lines (2.7 to 3.2 px measured)
 
 /// The blank ad. With `menu` (the server's menu token) it also shows the menu button; clicking it asks MENU_URL on
@@ -88,7 +89,7 @@ s.setProperty('--sb',(innerHeight*{sn}/{sd})+'px');s.setProperty('--ic',(innerHe
 size();window.addEventListener('resize',size);</script>"
     );
     // The button sits in the sidebar part, under KakaoTalk's own sidebar icons, drawn like them: the app icon as
-    // a grey line icon (assets/icon-line.svg: a chat bubble, and the emptied ad slot outlined below it).
+    // a grey icon (assets/icon-line.svg).
     // Dark mode only on macOS: KakaoTalk for Windows has none, and its web view may still report a dark system.
     let (dark_button, dark_off) = if DARK_MODE {
         ("@media (prefers-color-scheme: dark){#kah{color:#b9b9b9}#kah:hover{background:rgba(255,255,255,.05)}}".to_string(),
@@ -110,8 +111,7 @@ st();window.addEventListener('resize',function(){{clearTimeout(rt);rt=setTimeout
         Some(token) => format!(
             "<style>#kah{{position:fixed;top:50%;left:calc(var(--sb,{SIDEBAR_WIDTH}px)/2);width:var(--ic,19px);\
 height:var(--ic,19px);padding:calc(var(--ic,19px)*{HOVER_PAD});border-radius:50%;transform:translate(-50%,-50%);color:{ACTIVE_LIGHT};cursor:default}}#kah:hover{{background:rgba(0,0,0,{HOVER_LIGHT})}}{dark_button}.off #kah{{color:{INACTIVE_LIGHT}}}{dark_off}</style><svg id=\"kah\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"{STROKE}\" \
-stroke-linecap=\"round\"><title>TalkNap</title>{TOP_RECT}\
-<rect x=\"3\" y=\"13.5\" width=\"18\" height=\"6.5\" rx=\"3.25\"/></svg>\
+stroke-linecap=\"round\"><title>TalkNap</title>{MARK}</svg>\
 <script>document.getElementById('kah').addEventListener('click',function(){{\
 fetch('{MENU_URL}?t={token}',{{mode:'no-cors',cache:'no-store'}}).catch(function(){{}})}});\
 document.addEventListener('contextmenu',function(e){{e.preventDefault()}});\
