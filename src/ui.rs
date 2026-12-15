@@ -173,6 +173,13 @@ impl App {
         self.status = setup::serve();
         crate::server::note(&format!("status: {:?}", self.status));
         self.port_busy();
+        // KakaoTalk already running keeps its own banner until it restarts (#22). Not started yet (first install),
+        // start_kakao starts it after this.
+        #[cfg(any(windows, target_os = "macos"))]
+        if m.any() && self.status == Status::Serving && platform::kakao_running() && self::ask(&notices::restart_kakao()) {
+            crate::server::note("KakaoTalk restarted after setup");
+            platform::restart_kakao();
+        }
     }
 
     fn port_busy(&self) {

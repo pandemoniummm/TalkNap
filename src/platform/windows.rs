@@ -496,7 +496,7 @@ fn is_kakao_main(hwnd: windows_sys::Win32::Foundation::HWND) -> bool {
 }
 
 /// Whether a KakaoTalk.exe process runs.
-fn kakao_running() -> bool { !kakao_pids().is_empty() }
+pub fn kakao_running() -> bool { !kakao_pids().is_empty() }
 
 /// The KakaoTalk.exe processes (a process snapshot, no external program).
 fn kakao_pids() -> Vec<u32> {

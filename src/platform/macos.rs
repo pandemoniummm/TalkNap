@@ -647,13 +647,16 @@ const KAKAO_BUNDLE_ID: &str = "com.kakao.KakaoTalkMac";
 /// When started by hand (after installing, or from Applications), also starts KakaoTalk unless it already runs,
 /// so it fetches the blank ad right away. At login KakaoTalk starts (or not) by its own setting.
 pub fn start_kakao(at_sign_in: bool) {
-    use objc2_app_kit::NSRunningApplication;
-    use objc2_foundation::NSString;
-    if at_sign_in { return; }
-    let running = NSRunningApplication::runningApplicationsWithBundleIdentifier(&NSString::from_str(KAKAO_BUNDLE_ID));
-    if running.count() > 0 { return; }
+    if at_sign_in || kakao_running() { return; }
     // nothing happens if KakaoTalk isn't installed
     let _ = Command::new("/usr/bin/open").args(["-b", KAKAO_BUNDLE_ID]).spawn();
+}
+
+/// Whether KakaoTalk runs.
+pub fn kakao_running() -> bool {
+    use objc2_app_kit::NSRunningApplication;
+    use objc2_foundation::NSString;
+    NSRunningApplication::runningApplicationsWithBundleIdentifier(&NSString::from_str(KAKAO_BUNDLE_ID)).count() > 0
 }
 
 /// The menu's "restart KakaoTalk": quits it as Cmd-Q would and starts it again once it has exited (or just starts

@@ -92,6 +92,17 @@ pub fn offer_update(version: &str) -> Ask {
     Ask { title: format!("새 버전 {version}"), body: "지금 업데이트할까요?".into(), ok: UPDATE, cancel: LATER }
 }
 
+/// Setup has just finished while KakaoTalk runs: it keeps showing its own banner until it restarts. `ok` restarts
+/// it as the menu's "restart KakaoTalk" does (never without asking: it can cut a call or a message being written).
+pub fn restart_kakao() -> Ask {
+    Ask {
+        title: "카카오톡을 다시 시작할까요?".into(),
+        body: "광고 칸을 비우려면 카카오톡을 다시 시작해야 합니다.\n통화 중이거나 쓰던 메시지가 있으면 끊길 수 있습니다.".into(),
+        ok: "다시 시작",
+        cancel: LATER,
+    }
+}
+
 pub fn uninstall() -> Ask {
     Ask {
         title: "제거".into(),
@@ -222,7 +233,7 @@ mod tests {
 
     #[test]
     fn questions_and_problems_are_short() {
-        for a in [offer_update("9.9.9"), uninstall(), update_unverified(), update_not_possible(), move_to_applications(""),
+        for a in [offer_update("9.9.9"), restart_kakao(), uninstall(), update_unverified(), update_not_possible(), move_to_applications(""),
                   move_to_applications("디스크 이미지(TalkNap 2.7.1)")] {
             assert!(a.title.chars().count() <= 16 && lines(&a.body) <= 2, "{}", a.title);
         }
