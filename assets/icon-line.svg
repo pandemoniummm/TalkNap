@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
   <!-- TalkNap one-colour mark (KakaoTalk sidebar button, tray, menu bar): the tag of icon.svg with its hole 2
        units from the top, which stays crisp at small sizes. banner.rs and ui.rs draw this same shape (banner.rs
-       outlines it on Windows, like KakaoTalk's icons there). -->
+       outlines it, like KakaoTalk's icons there). -->
   <path fill-rule="evenodd" d="M8.625 3h6.75a2.25 2.25 0 0 1 2.25 2.25v13.5a2.25 2.25 0 0 1-2.25 2.25h-6.75a2.25 2.25 0 0 1-2.25-2.25V5.25a2.25 2.25 0 0 1 2.25-2.25ZM12 5.25a2.25 2.25 0 1 0 0 4.5a2.25 2.25 0 1 0 0-4.5Z"/>
 </svg>

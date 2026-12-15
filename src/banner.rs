@@ -68,12 +68,9 @@ const HOVER_LIGHT: f64 = 0.06;
 #[cfg(not(target_os = "macos"))]
 const HOVER_LIGHT: f64 = 0.03;
 
-/// The button: the app's tag mark (assets/icon-line.svg). macOS: filled, like the menu bar icon. KakaoTalk for
-/// Windows draws its sidebar icons in outlines, next to which a filled shape looks heavy: outlined there, with a
-/// filled dot for the hole.
-#[cfg(target_os = "macos")]
-const MARK: &str = r#"<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M8.625 3h6.75a2.25 2.25 0 0 1 2.25 2.25v13.5a2.25 2.25 0 0 1-2.25 2.25h-6.75a2.25 2.25 0 0 1-2.25-2.25V5.25a2.25 2.25 0 0 1 2.25-2.25ZM12 5.25a2.25 2.25 0 1 0 0 4.5a2.25 2.25 0 1 0 0-4.5Z"/>"#;
-#[cfg(not(target_os = "macos"))]
+/// The button: the app's tag mark (assets/icon-line.svg) in outline, with a filled dot for the hole, like
+/// KakaoTalk's own line icons beside it. The button only shows while TalkNap works, so the outline does not read
+/// as the tray's "not working".
 const MARK: &str = r#"<rect x="7.375" y="4" width="9.25" height="16" rx="1.25"/><circle cx="12" cy="8.5" r="1.75" fill="currentColor" stroke="none"/>"#;
 const STROKE: f64 = 2.0;   // Windows: 3 px at 100%, as KakaoTalk's icon lines (2.7 to 3.2 px measured)
 
