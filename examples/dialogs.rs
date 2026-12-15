@@ -30,7 +30,7 @@ impl Dialog {
 
 fn dialogs() -> Vec<Dialog> {
     let asks = [
-        notices::first_setup(true), notices::first_setup(false), notices::moving(), notices::offer_update("9.9.9"), notices::uninstall(),
+        notices::first_setup(true), notices::first_setup(false), notices::offer_update("9.9.9"), notices::uninstall(),
         notices::update_unverified(), notices::update_not_possible(), notices::move_to_applications("디스크 이미지(TalkNap 2.7.1)"),
     ];
     let problems = [

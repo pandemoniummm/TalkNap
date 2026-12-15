@@ -42,8 +42,6 @@ pub fn installed() -> Notice { notice("설치 완료", "로그인하면 함께 �
 /// Started again while running (set up): the running copy says so instead of nothing happening.
 pub fn already_running() -> Notice { notice("이미 켜져 있습니다", "메뉴: 카카오톡 빈 칸 왼쪽 버튼".into()) }
 pub fn removed() -> Notice { notice("제거 완료", "TalkNap을 지웠습니다".into()) }
-/// The move to the new names was declined or failed while the old certificate and hosts block still work.
-pub fn moving_postponed() -> Notice { notice("이름 바꾸기를 미뤘습니다", "광고 칸은 그대로 비어 있습니다.\n다음에 켤 때 다시 묻습니다.".into()) }
 
 // ---------------------------------------------------------------- questions
 
@@ -88,17 +86,6 @@ const LOGIN_ITEM_NOTE: &str =
 #[cfg(target_os = "macos")]
 pub fn login_item_on() -> Notice {
     notice("로그인할 때 실행", "로그인하면 TalkNap이 함께 켜집니다\nmacOS의 백그라운드 활동 알림이 이 항목입니다".into())
-}
-
-/// An install from before the rename (KakaoAdHide): its certificate and hosts block are redone under the new name.
-pub fn moving() -> Ask {
-    #[cfg(not(target_os = "macos"))]
-    let body = "KakaoAdHide가 TalkNap으로 이름을 바꿨습니다.\n\
-인증서와 hosts 파일을 새 이름으로 옮깁니다(확인 창 두세 번).";
-    #[cfg(target_os = "macos")]
-    let body = "KakaoAdHide가 TalkNap으로 이름을 바꿨습니다.\n\
-인증서와 hosts 파일을 새 이름으로 바꾸고 옛 것을 지웁니다. 확인 창이 두세 번 뜨고, 알림 허용도 다시 묻습니다.";
-    Ask { title: "이름 바꾸기".into(), body: body.into(), ok: "계속", cancel: LATER }
 }
 
 pub fn offer_update(version: &str) -> Ask {
@@ -146,8 +133,8 @@ pub fn move_to_applications(place: &str) -> Ask {
     }
 }
 
-/// macOS: started while another copy holds the lock and doesn't answer (the old KakaoAdHide, or a TalkNap that hangs
-/// or is older): `name` with its particle ("KakaoAdHide가"), `app` where it runs. `ok` stops it and starts this one.
+/// macOS: started while another copy holds the lock and doesn't answer (it hangs): `name` with its particle
+/// ("TalkNap이"), `app` where it runs. `ok` stops it and starts this one.
 pub fn other_copy_running(name: &str, app: &str) -> Ask {
     Ask {
         title: "다른 곳에서 실행 중".into(),
@@ -218,7 +205,7 @@ mod tests {
 
     #[test]
     fn notifications_are_short() {
-        for n in [unrouted(), moving_postponed()] { assert!(lines(&n.body) <= 2, "{}", n.body); }
+        assert!(lines(&unrouted().body) <= 2);
         for n in [updated("1.0.0"), new_version("9.9.9"), up_to_date(), installed(), removed(), already_running()] {
             assert!(n.title.chars().count() <= 10, "{}", n.title);
             assert!(lines(&n.body) <= 2, "{}", n.body);
@@ -239,7 +226,6 @@ mod tests {
                   move_to_applications("디스크 이미지(TalkNap 2.7.1)")] {
             assert!(a.title.chars().count() <= 16 && lines(&a.body) <= 2, "{}", a.title);
         }
-        assert!(lines(&moving().body) <= 2);
         for p in [check_failed("x"), check_failed_offline("x"), download_failed("x"), setup_failed("x"), port_busy("x"), failed("x"),
                   uninstall_incomplete("x"), move_failed("x"), login_item_failed("x")] {
             assert!(p.title.chars().count() <= 12 && lines(&p.body) <= 2, "{}", p.title);
@@ -251,17 +237,5 @@ mod tests {
         let p = check_failed_offline("Connection refused");
         assert_eq!(p.body, "인터넷 연결을 확인해 주세요.
 Connection refused");
-    }
-
-    #[test]
-    fn moving_texts() {
-        let a = moving();
-        assert_eq!((a.title.as_str(), a.ok, a.cancel), ("이름 바꾸기", "계속", "나중에"));
-        #[cfg(not(target_os = "macos"))]
-        assert_eq!(a.body, "KakaoAdHide가 TalkNap으로 이름을 바꿨습니다.\n인증서와 hosts 파일을 새 이름으로 옮깁니다(확인 창 두세 번).");
-        #[cfg(target_os = "macos")]
-        assert_eq!(a.body, "KakaoAdHide가 TalkNap으로 이름을 바꿨습니다.\n인증서와 hosts 파일을 새 이름으로 바꾸고 옛 것을 지웁니다. 확인 창이 두세 번 뜨고, 알림 허용도 다시 묻습니다.");
-        let n = moving_postponed();
-        assert_eq!((n.title.as_str(), n.body.as_str()), ("이름 바꾸기를 미뤘습니다", "광고 칸은 그대로 비어 있습니다.\n다음에 켤 때 다시 묻습니다."));
     }
 }

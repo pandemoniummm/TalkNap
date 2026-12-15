@@ -1,14 +1,14 @@
-// KakaoAdHide - empties the ad banner of KakaoTalk (Windows, macOS) by answering its ad requests locally.
+// TalkNap - empties the ad banner of KakaoTalk (Windows, macOS) by answering its ad requests locally.
 //
-//   KakaoAdHide                 Windows, first run from anywhere: install (as 1.0.0 did), then run;
+//   TalkNap                     Windows, first run from anywhere: install (as 1.0.0 did), then run;
 //                               from the install folder, or on macOS: run (tray / menu bar)
-//   KakaoAdHide --run           what the login item runs (Windows: also starts KakaoTalk to the tray)
-//   KakaoAdHide --uninstall     remove everything (Windows; on macOS use the menu)
-//   KakaoAdHide --update        check for an update now and install it after verifying it
+//   TalkNap --run               what the login item runs (Windows: also starts KakaoTalk to the tray)
+//   TalkNap --uninstall         remove everything (Windows; on macOS use the menu)
+//   TalkNap --update            check for an update now and install it after verifying it
 //   --quiet                     no message boxes (install / uninstall)
-//   KakaoAdHide --verify-feed <next-*.json> <package>     used by the release workflow (default entry = this version)
-//   KakaoAdHide --verify-update <next-*.json> <package>   the same checks on the entry this version would take (this version or newer)
-//   KakaoAdHide --version
+//   TalkNap --verify-feed <next-*.json> <package>     used by the release workflow (default entry = this version)
+//   TalkNap --verify-update <next-*.json> <package>   the same checks on the entry this version would take (this version or newer)
+//   TalkNap --version
 //   TalkNap --swap-app <a> <b>  macOS: swaps two folders in one step; the update's swap script runs it (keep it)
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
@@ -36,8 +36,8 @@ fn main() {
     }
     #[cfg(windows)]
     {
-        if has("--hosts-add") { std::process::exit(platform::hosts_elevated(true, has(platform::CLEAN_OLD_ARG))); }
-        if has("--hosts-remove") { std::process::exit(platform::hosts_elevated(false, false)); }
+        if has("--hosts-add") { std::process::exit(platform::hosts_elevated(true)); }
+        if has("--hosts-remove") { std::process::exit(platform::hosts_elevated(false)); }
         if has("--uninstall") {
             let r = platform::uninstall(quiet);
             std::process::exit(if r.is_ok() { 0 } else { 1 });
@@ -79,7 +79,7 @@ fn main() {
     {
         let _ = quiet;
         if platform::offer_move_to_applications() { return; }
-        platform::migrate_old();
+        platform::fix_login_item();
         platform::remove_update_leftovers();
         let _lock = match platform::single_instance() {
             Some(l) => l,
