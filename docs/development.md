@@ -13,7 +13,7 @@ Rust 하나로 두 플랫폼을 만듭니다.
 | `packaging/` | `windows/build.ps1`(`dist/TalkNap.exe`), `macos/build.sh`(`TalkNap.app` 번들·서명·`dist/TalkNap.dmg`), `macos/Info.plist` |
 | `tools/` | 업데이트 정보 만들기·서명(`feed-sign/`, Ed25519), macOS 코드 서명 인증서(`new-macos-signing-cert.sh`), 업데이트 리허설용 시험 키(`test-feed/`) |
 | `packaging/via-*.json` | `next-*.json`에 넣을 경유 버전 목록(`below`·`version`·`url`·`size`·`sha256`). 처음엔 빈 목록 `[]` |
-| `assets/` | 아이콘 원본: 앱 아이콘(`icon.svg`), 선 아이콘(`icon-line.svg`, 사이드바 버튼과 트레이 모양) |
+| `assets/` | 아이콘 원본: 앱 아이콘(`icon.svg`), 단색 기호(`icon-line.svg`, 사이드바 버튼과 트레이 모양) |
 | `tools/icon-gen/` | `icon.svg`에서 `packaging/windows/app.ico`, `packaging/macos/AppIcon.icns`, `assets/icon-256.png`을, `dmg-background.svg`에서 dmg 창 배경(`packaging/macos/dmg-background*.png`)을 만드는 도구 |
 | `ad-units/` | 빈 광고를 줄 하단 배너의 광고 자리 ID(플랫폼별). 앱에 들어가고 업데이트 정보에도 서명해 실음 |
 | `docs/update-feed.md` | 업데이트 정보 형식과 서명 |
