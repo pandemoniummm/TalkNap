@@ -38,11 +38,7 @@ fn dialogs() -> Vec<Dialog> {
         notices::setup_failed("(이유)"), notices::port_busy("(프로그램)"), notices::failed("(이유)"),
         notices::uninstall_incomplete("(남은 것)"), notices::move_failed("(폴더)"), notices::login_item_failed("(이유)"),
     ];
-    #[allow(unused_mut)]
-    let mut all: Vec<Dialog> = asks.into_iter().map(Dialog::Ask).chain(problems.into_iter().map(Dialog::Problem)).collect();
-    #[cfg(target_os = "macos")]
-    all.extend([Dialog::Ask(notices::icon_cache_before_update()), Dialog::Problem(notices::icon_cache_blocks_update())]);
-    all
+    asks.into_iter().map(Dialog::Ask).chain(problems.into_iter().map(Dialog::Problem)).collect()
 }
 
 fn main() {
