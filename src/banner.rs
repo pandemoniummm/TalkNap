@@ -48,13 +48,14 @@ const ACTIVE_DELAY_MS: u32 = 0;
 const ACTIVE_DELAY_MS: u32 = 14;
 pub const INACTIVE_DARK: &str = "#707070";   // macOS dark, measured (KakaoTalk 26.10)
 
-/// The menu button's size over the slot height, like SIDEBAR_PER_SLOT (Windows: KakaoTalk's sidebar icons are
-/// 36 px in a 188 px slot at 150%; macOS: KakaoTalk's are 18 pt tall in the 100 pt slot, KakaoTalk for Mac 26.10,
+/// The menu button's size over the slot height, like SIDEBAR_PER_SLOT (Windows: KakaoTalk's bottom sidebar icons are
+/// 21 to 23 px tall in a 125 px slot at 100%, and the tag with its line fills 16 + STROKE of 24 units, so the box is
+/// 30 px there; macOS: KakaoTalk's are 18 pt tall in the 100 pt slot, KakaoTalk for Mac 26.10,
 /// and the tag fills 17.4 of its box's 24 units, so the box is 25 pt).
 #[cfg(target_os = "macos")]
 pub const ICON_PER_SLOT: (u32, u32) = (25, 100);
 #[cfg(not(target_os = "macos"))]
-pub const ICON_PER_SLOT: (u32, u32) = (36, 188);
+pub const ICON_PER_SLOT: (u32, u32) = (45, 188);
 
 /// On hover the button gets a round highlight like KakaoTalk's own sidebar icons (KakaoTalk for Mac 26.10: a
 /// 36 pt circle, the same size as theirs with ICON_PER_SLOT 25/100): padding on each side as a fraction of the
@@ -62,7 +63,7 @@ pub const ICON_PER_SLOT: (u32, u32) = (36, 188);
 #[cfg(target_os = "macos")]
 const HOVER_PAD: f64 = 0.22;
 #[cfg(not(target_os = "macos"))]
-const HOVER_PAD: f64 = 0.35;   // Windows: about 61 px around a 36 px icon box, as KakaoTalk's (measured at 100%)
+const HOVER_PAD: f64 = 0.18;   // Windows: a circle of 61 px per 188 px slot, as KakaoTalk's (measured at 100%)
 /// WebKit repaints the button (an <svg>) on hover short of its outermost points, so the circle came out flat at the
 /// sides (seen with a 25 pt icon box): an invisible shadow widens what it repaints.
 #[cfg(target_os = "macos")]
@@ -82,7 +83,7 @@ const MARK: &str = r#"<rect x="7.375" y="4" width="9.25" height="16" rx="1.25"/>
 #[cfg(target_os = "macos")]
 const STROKE: f64 = 1.37;   // 1.43 pt: KakaoTalk's icon lines, 2.8 to 2.9 px measured on a 2x screen
 #[cfg(not(target_os = "macos"))]
-const STROKE: f64 = 2.0;   // Windows: 3 px at 100%, as KakaoTalk's icon lines (2.7 to 3.2 px measured)
+const STROKE: f64 = 1.6;   // Windows: 2 px in the 30 px box at 100% (3 px at 150%), as KakaoTalk's icon lines
 
 /// The blank ad. With `menu` (the server's menu token) it also shows the menu button; clicking it asks MENU_URL on
 /// this computer's TalkNap, which opens its menu at the cursor. That one request is the only one the page can
