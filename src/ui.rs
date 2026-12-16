@@ -632,10 +632,20 @@ fn icon(update: bool, inactive: bool) -> Icon {
     let light = platform::taskbar_is_light();
     #[cfg(not(windows))]
     let light = false;
-    Icon::from_rgba(icon_rgba(update, inactive, light), ICON_SIZE as u32, ICON_SIZE as u32).expect("icon")
+    // clear rows above and below the drawn image up to ICON_HEIGHT (none on Windows)
+    let mut rgba = vec![0; ICON_SIZE * (ICON_HEIGHT - ICON_SIZE) / 2 * 4];
+    rgba.extend(icon_rgba(update, inactive, light));
+    rgba.resize(ICON_SIZE * ICON_HEIGHT * 4, 0);
+    Icon::from_rgba(rgba, ICON_SIZE as u32, ICON_HEIGHT as u32).expect("icon")
 }
 
 const ICON_SIZE: usize = 32;
+/// macOS shows the image 22 pt tall (tray-icon), so the 32 px tag sits on a 44 px (22 pt at 2x) canvas and is
+/// 16 pt tall, like the icons beside it.
+const ICON_HEIGHT: usize = if cfg!(target_os = "macos") { 44 } else { ICON_SIZE };
+/// The outline's width while not working, in image px. macOS shows them 1:1 on a 2x screen: 3 px, like the outline
+/// icons beside it in the menu bar.
+const EDGE: f32 = if cfg!(target_os = "macos") { 3.0 } else { 2.0 };
 
 fn icon_rgba(update: bool, inactive: bool, light: bool) -> Vec<u8> {
     const S: usize = ICON_SIZE;
@@ -669,7 +679,7 @@ fn icon_rgba(update: bool, inactive: bool, light: bool) -> Vec<u8> {
                         continue;
                     }
                     // filled with the hole cut out; while not working, the edge only and the hole filled
-                    if if inactive { (-2.0..=0.0).contains(&d) || hole } else { d <= 0.0 && !hole } { body += 1.0 / 16.0; }
+                    if if inactive { (-EDGE..=0.0).contains(&d) || hole } else { d <= 0.0 && !hole } { body += 1.0 / 16.0; }
                 }
             }
             let all = body + badge;

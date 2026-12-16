@@ -49,17 +49,18 @@ const ACTIVE_DELAY_MS: u32 = 14;
 pub const INACTIVE_DARK: &str = "#707070";   // macOS dark, measured (KakaoTalk 26.10)
 
 /// The menu button's size over the slot height, like SIDEBAR_PER_SLOT (Windows: KakaoTalk's sidebar icons are
-/// 36 px in a 188 px slot at 150%; macOS: 18 pt in the 100 pt slot, KakaoTalk for Mac 26.10).
+/// 36 px in a 188 px slot at 150%; macOS: KakaoTalk's are 18 pt tall in the 100 pt slot, KakaoTalk for Mac 26.10,
+/// and the tag fills 17.4 of its box's 24 units, so the box is 25 pt).
 #[cfg(target_os = "macos")]
-pub const ICON_PER_SLOT: (u32, u32) = (20, 100);
+pub const ICON_PER_SLOT: (u32, u32) = (25, 100);
 #[cfg(not(target_os = "macos"))]
 pub const ICON_PER_SLOT: (u32, u32) = (36, 188);
 
 /// On hover the button gets a round highlight like KakaoTalk's own sidebar icons (KakaoTalk for Mac 26.10: a
-/// 36 pt circle, the same size as theirs with ICON_PER_SLOT 20/100): padding on each side as a fraction of the
+/// 36 pt circle, the same size as theirs with ICON_PER_SLOT 25/100): padding on each side as a fraction of the
 /// icon size.
 #[cfg(target_os = "macos")]
-const HOVER_PAD: f64 = 0.4;
+const HOVER_PAD: f64 = 0.22;
 #[cfg(not(target_os = "macos"))]
 const HOVER_PAD: f64 = 0.35;   // Windows: about 61 px around a 36 px icon box, as KakaoTalk's (measured at 100%)
 /// The highlight's darkening in light mode (KakaoTalk for Windows: #ededed to #e6e6e6).
@@ -72,6 +73,9 @@ const HOVER_LIGHT: f64 = 0.03;
 /// KakaoTalk's own line icons beside it. The button only shows while TalkNap works, so the outline does not read
 /// as the tray's "not working".
 const MARK: &str = r#"<rect x="7.375" y="4" width="9.25" height="16" rx="1.25"/><circle cx="12" cy="8.5" r="1.75" fill="currentColor" stroke="none"/>"#;
+#[cfg(target_os = "macos")]
+const STROKE: f64 = 1.37;   // 1.43 pt: KakaoTalk's icon lines, 2.8 to 2.9 px measured on a 2x screen
+#[cfg(not(target_os = "macos"))]
 const STROKE: f64 = 2.0;   // Windows: 3 px at 100%, as KakaoTalk's icon lines (2.7 to 3.2 px measured)
 
 /// The blank ad. With `menu` (the server's menu token) it also shows the menu button; clicking it asks MENU_URL on
