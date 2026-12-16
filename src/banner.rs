@@ -63,6 +63,12 @@ pub const ICON_PER_SLOT: (u32, u32) = (36, 188);
 const HOVER_PAD: f64 = 0.22;
 #[cfg(not(target_os = "macos"))]
 const HOVER_PAD: f64 = 0.35;   // Windows: about 61 px around a 36 px icon box, as KakaoTalk's (measured at 100%)
+/// WebKit repaints the button (an <svg>) on hover short of its outermost points, so the circle came out flat at the
+/// sides (seen with a 25 pt icon box): an invisible shadow widens what it repaints.
+#[cfg(target_os = "macos")]
+const HOVER_REPAINT: &str = "box-shadow:0 0 0 1px transparent;";
+#[cfg(not(target_os = "macos"))]
+const HOVER_REPAINT: &str = "";
 /// The highlight's darkening in light mode (KakaoTalk for Windows: #ededed to #e6e6e6).
 #[cfg(target_os = "macos")]
 const HOVER_LIGHT: f64 = 0.06;
@@ -111,7 +117,7 @@ st();window.addEventListener('resize',function(){{clearTimeout(rt);rt=setTimeout
     let button = match menu {
         Some(token) => format!(
             "<style>#kah{{position:fixed;top:50%;left:calc(var(--sb,{SIDEBAR_WIDTH}px)/2);width:var(--ic,19px);\
-height:var(--ic,19px);padding:calc(var(--ic,19px)*{HOVER_PAD});border-radius:50%;transform:translate(-50%,-50%);color:{ACTIVE_LIGHT};cursor:default}}#kah:hover{{background:rgba(0,0,0,{HOVER_LIGHT})}}{dark_button}.off #kah{{color:{INACTIVE_LIGHT}}}{dark_off}</style><svg id=\"kah\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"{STROKE}\" \
+height:var(--ic,19px);padding:calc(var(--ic,19px)*{HOVER_PAD});border-radius:50%;{HOVER_REPAINT}transform:translate(-50%,-50%);color:{ACTIVE_LIGHT};cursor:default}}#kah:hover{{background:rgba(0,0,0,{HOVER_LIGHT})}}{dark_button}.off #kah{{color:{INACTIVE_LIGHT}}}{dark_off}</style><svg id=\"kah\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"{STROKE}\" \
 stroke-linecap=\"round\"><title>TalkNap</title>{MARK}</svg>\
 <script>document.getElementById('kah').addEventListener('click',function(){{\
 fetch('{MENU_URL}?t={token}',{{mode:'no-cors',cache:'no-store'}}).catch(function(){{}})}});\
