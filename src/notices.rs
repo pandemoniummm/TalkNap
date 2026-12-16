@@ -173,6 +173,21 @@ pub fn check_failed(why: &str) -> Problem { problem("업데이트 확인 실패"
 pub fn check_failed_offline(why: &str) -> Problem { problem("업데이트 확인 실패", format!("인터넷 연결을 확인해 주세요.
 {why}")) }
 pub fn download_failed(why: &str) -> Problem { problem("업데이트 실패", format!("인터넷 연결을 확인해 주세요.\n{why}")) }
+/// macOS: `--update` while the notification icon cleanup (#79) is still owed.
+#[cfg(target_os = "macos")]
+pub fn icon_cache_blocks_update() -> Problem {
+    problem("업데이트 대기", "알림에 남은 옛 아이콘을 먼저 정리해야 합니다.\nTalkNap 메뉴에서 업데이트 확인을 눌러 주세요.".into())
+}
+/// macOS: "check for updates" from the menu while the cleanup is owed: do it now, then check.
+#[cfg(target_os = "macos")]
+pub fn icon_cache_before_update() -> Ask {
+    Ask {
+        title: "알림 아이콘 정리".into(),
+        body: "업데이트하기 전에 알림에 남은 옛 아이콘을 한 번 지워야 합니다(관리자 권한 필요).".into(),
+        ok: "정리하기",
+        cancel: LATER,
+    }
+}
 pub fn setup_failed(why: &str) -> Problem { problem("광고 칸 비우기 실패", why.into()) }
 pub fn port_busy(who: &str) -> Problem { problem("443 포트 사용 중", format!("다른 프로그램이 443 포트를 쓰고 있습니다.\n{who}")) }
 /// macOS: as `other_copy_running`, but where it runs is unknown (not an app bundle).

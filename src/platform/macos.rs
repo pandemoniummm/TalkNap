@@ -121,14 +121,67 @@ pub fn set_hosts(add: bool) -> Result<(), String> {
     std::fs::write(&tmp, new).map_err(|e| e.to_string())?;
     let prompt = if add { "TalkNap이 카카오톡 광고 주소 두 개를 이 Mac으로 돌리려고 합니다." }
                  else { "TalkNap이 hosts 파일에 넣었던 두 줄을 지우려고 합니다." };
+    // the icon cleanup still owed (#79) rides along, so it asks for no second password
+    let icons = add && icon_cache_pending();
+    let extra = if icons { format!("; {CLEAR_ICON_CACHE}") } else { String::new() };
     let script = format!(
         // The resolver didn't always pick up the new file after a plain HUP: flush, then restart it (launchd
         // starts it again at once). The flush steps run even if an earlier one fails.
-        "on run argv\n do shell script \"/bin/cp \" & quoted form of (item 1 of argv) & \" /etc/hosts && /usr/sbin/chown root:wheel /etc/hosts && /bin/chmod 644 /etc/hosts; r=$?; /usr/bin/dscacheutil -flushcache; /usr/bin/killall -HUP mDNSResponder; /usr/bin/killall mDNSResponder; /usr/bin/killall mDNSResponderHelper; exit $r\" with prompt \"{prompt}\" with administrator privileges\nend run"
+        "on run argv\n do shell script \"/bin/cp \" & quoted form of (item 1 of argv) & \" /etc/hosts && /usr/sbin/chown root:wheel /etc/hosts && /bin/chmod 644 /etc/hosts; r=$?; /usr/bin/dscacheutil -flushcache; /usr/bin/killall -HUP mDNSResponder; /usr/bin/killall mDNSResponder; /usr/bin/killall mDNSResponderHelper{extra}; exit $r\" with prompt \"{prompt}\" with administrator privileges\nend run"
     );
     let ok = Command::new("/usr/bin/osascript").arg("-e").arg(script).arg(&tmp).status().map(|s| s.success()).unwrap_or(false);
     let _ = std::fs::remove_file(&tmp);
+    if ok && icons { icon_cache_cleared(); }
     if ok { Ok(()) } else { Err("관리자 권한을 받지 못해 hosts 파일을 바꾸지 못했습니다.".into()) }
+}
+
+// ---------------------------------------------------------------- notification icon (#79)
+
+// macOS keeps the icon it once found for a bundle ID (IconServices, keyed by the bundle ID alone) and Notification
+// Center keeps its own copy: after the icon changed (#73) notifications went on showing the old one, through
+// reinstalls, reboots, version bumps and an asset catalog. Only removing the system icon cache and then restarting
+// the notification processes brought the new one. 3.0.0 does that once for copies updated from an older version,
+// and takes no update until it's done (a via version: every older copy passes through it, so later versions can
+// drop this).
+
+/// Set when this copy was updated from a version with the old icon; removed once the cache is cleared.
+const ICON_CACHE_PENDING: &str = "IconCachePending";
+/// The versions before this one had the old icon.
+const NEW_ICON_SINCE: &str = "3.0.0";
+/// Run as root. Fixed: nothing from outside goes into it.
+const CLEAR_ICON_CACHE: &str = "/bin/rm -rf /Library/Caches/com.apple.iconservices.store";
+
+pub fn icon_cache_pending() -> bool { get(ICON_CACHE_PENDING).is_some() }
+
+/// Called with the version this copy was just updated from: an old-icon version leaves the cleanup owed.
+pub fn note_updated_from(previous: &str) {
+    if old_icon_version(previous) { set(ICON_CACHE_PENDING, Some("1")); }
+}
+
+fn old_icon_version(v: &str) -> bool {
+    use crate::feed::Version;
+    matches!((Version::parse(v), Version::parse(NEW_ICON_SINCE)), (Some(a), Some(b)) if a < b)
+}
+
+/// Removes the system icon cache (asks for an administrator), then restarts the notification processes so they
+/// load the icon again.
+pub fn clear_icon_cache() -> Result<(), String> {
+    let prompt = "TalkNap이 알림에 남은 옛 아이콘을 지우려고 합니다. macOS의 아이콘 캐시를 지우면 새 아이콘이 보입니다.";
+    let script = format!("do shell script \"{CLEAR_ICON_CACHE}\" with prompt \"{prompt}\" with administrator privileges");
+    let ok = Command::new("/usr/bin/osascript").arg("-e").arg(script).status().map(|s| s.success()).unwrap_or(false);
+    if !ok { return Err("관리자 권한을 받지 못해 알림 아이콘을 정리하지 못했습니다.".into()); }
+    icon_cache_cleared();
+    Ok(())
+}
+
+/// After the cache is gone: the notification processes of this user only (not as root, which would hit every
+/// signed-in user's), then the notification buttons again, as their registration (#31) went with them.
+fn icon_cache_cleared() {
+    set(ICON_CACHE_PENDING, None);
+    let _ = Command::new("/usr/bin/killall").args(["NotificationCenter", "usernotificationsd"])
+        .stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
+    std::thread::sleep(std::time::Duration::from_secs(2));
+    register_notifications();
 }
 
 // ---------------------------------------------------------------- app location, login item, single instance
@@ -972,6 +1025,15 @@ pub fn notify(title: &str, text: &str, buttons: &[(&str, &str)], on_click: Optio
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_icon_versions() {
+        assert!(old_icon_version("2.7.1"));
+        assert!(old_icon_version("2.7.99"));
+        assert!(!old_icon_version("3.0.0"));
+        assert!(!old_icon_version("3.0.1"));
+        assert!(!old_icon_version("not a version"));
+    }
 
     #[test]
     fn place_names_the_folder() {

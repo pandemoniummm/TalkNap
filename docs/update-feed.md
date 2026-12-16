@@ -13,7 +13,7 @@
 
 ## 용어
 
-- **경유 버전**: `next-*.json`의 `below` 규칙으로 거쳐 가게 하는 버전입니다(2.7.1 이후 앱). 목록은 `packaging/via-windows.json`·`via-macos.json`에 커밋하고 지금은 비어 있습니다(`[]`).
+- **경유 버전**: `next-*.json`의 `below` 규칙으로 거쳐 가게 하는 버전입니다(2.7.1 이후 앱). 목록은 `packaging/via-windows.json`·`via-macos.json`에 커밋하고 지금은 비어 있습니다(`[]`). macOS 3.0.0은 알림 아이콘 정리(#79)를 끝내야 다음 업데이트를 받으므로, 3.0.0을 낸 뒤 다음 버전을 낼 때 `via-macos.json`에 3.0.0을 올립니다(그 전에는 릴리스가 없어 CI가 받지 못함). 그 다음 버전에서 정리 코드를 뺍니다.
 
 ## JSON (`next-*.json`)
 
