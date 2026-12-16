@@ -25,13 +25,18 @@ fn problem(title: &str, body: String) -> Problem { Problem { title: title.into()
 pub fn updated(previous: &str) -> Notice { notice("업데이트 완료", format!("TalkNap {VERSION}\n이전 버전 {previous}")) }
 /// Shown with the buttons below; the notification itself or `UPDATE` installs, `LATER` closes it.
 pub fn new_version(version: &str) -> Notice { notice("새 버전", format!("TalkNap {version}\n지금 업데이트할까요?")) }
+/// What a found version is told with (`UPDATE_BUTTONS`): news, or that installing it without asking failed.
+pub fn found(version: &str, install_failed: bool) -> Notice {
+    if !install_failed { return new_version(version); }
+    notice("업데이트 실패", format!("TalkNap {version}\n설치하지 못했습니다. 다시 할까요?"))
+}
 pub const UPDATE: &str = "업데이트";
 pub const LATER: &str = "나중에";
 /// The ad addresses no longer come to this computer (another program or an antivirus put the hosts file back).
 /// Shown with `SET_UP_AGAIN` / `LATER`; the notification itself or `SET_UP_AGAIN` sets the hosts file up again.
 pub fn unrouted() -> Notice { notice("광고 차단이 풀렸습니다", "hosts 파일이 바뀌어 광고가 다시 보일 수 있습니다\n누르면 다시 비웁니다(관리자 권한 필요)".into()) }
 pub const SET_UP_AGAIN: &str = "다시 비우기";
-/// The buttons of `new_version` and of `unrouted`: (label, id).
+/// The buttons of `found` and of `unrouted`: (label, id).
 pub const UPDATE_BUTTONS: &[(&str, &str)] = &[(UPDATE, "update"), (LATER, "later")];
 pub const SET_UP_AGAIN_BUTTONS: &[(&str, &str)] = &[(SET_UP_AGAIN, "setup"), (LATER, "later")];
 /// Every set of notification buttons. macOS shows only the sets registered at start (#31): a notification with
@@ -217,7 +222,7 @@ mod tests {
     #[test]
     fn notifications_are_short() {
         assert!(lines(&unrouted().body) <= 2);
-        for n in [updated("1.0.0"), new_version("9.9.9"), up_to_date(), installed(), removed(), already_running()] {
+        for n in [updated("1.0.0"), new_version("9.9.9"), found("9.9.9", true), up_to_date(), installed(), removed(), already_running()] {
             assert!(n.title.chars().count() <= 10, "{}", n.title);
             assert!(lines(&n.body) <= 2, "{}", n.body);
         }
@@ -241,6 +246,13 @@ mod tests {
                   uninstall_incomplete("x"), move_failed("x"), login_item_failed("x")] {
             assert!(p.title.chars().count() <= 12 && lines(&p.body) <= 2, "{}", p.title);
         }
+    }
+
+    #[test]
+    fn a_failed_automatic_install_says_so() {
+        let n = found("9.9.9", true);
+        assert_eq!((n.title.as_str(), n.body.as_str()), ("업데이트 실패", "TalkNap 9.9.9\n설치하지 못했습니다. 다시 할까요?"));
+        assert_eq!(found("9.9.9", false).title, "새 버전");
     }
 
     #[test]

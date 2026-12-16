@@ -11,7 +11,8 @@
 //! The file may also carry the bottom banner's ad placement ids, signed on their own; verified ones are kept in
 //! the BannerUnits setting (banner::is_bottom_banner).
 //!
-//! Settings: UpdateCheck ("0" turns automatic update off: no daily check), SkippedVersion, NotifiedVersion, LastVersion, UpdatedFrom
+//! Settings: UpdateCheck ("0" turns automatic update off: no daily check), SkippedVersion, NotifiedVersion, FailedVersion (the version whose failed
+//! automatic install was told), LastVersion, UpdatedFrom
 //! (the version the "업데이트 완료" notice still waiting to be shown names), BannerUnits.
 
 use crate::feed::{self, Next, Release, Version, VerifyError};
@@ -96,6 +97,8 @@ pub fn skipped() -> Option<String> { platform::get("SkippedVersion") }
 pub fn skip(v: &str) { platform::set("SkippedVersion", Some(v)) }
 pub fn notified() -> Option<String> { platform::get("NotifiedVersion") }
 pub fn set_notified(v: &str) { platform::set("NotifiedVersion", Some(v)) }
+pub fn failure_notified() -> Option<String> { platform::get("FailedVersion") }
+pub fn set_failure_notified(v: &str) { platform::set("FailedVersion", Some(v)) }
 
 /// The version this copy replaced, if it was just updated to a newer one (not on a first install or a downgrade).
 pub fn note_version() -> Option<String> {
@@ -134,6 +137,12 @@ pub fn holds_notice_at_start(just_updated: bool, automatic: bool) -> bool { just
 /// for the new copy; otherwise it is shown now.
 pub fn installs_unasked(found_newer: bool, interactive: bool, skipped: bool, in_place: bool) -> bool {
     found_newer && !interactive && !skipped && in_place
+}
+
+/// Whether a found version is told now: the menu's check always answers; otherwise once per version, and a failed
+/// automatic install once per version of its own, so an earlier "새 버전" doesn't keep it quiet.
+pub fn tells(interactive: bool, install_failed: bool, version: &str, notified: Option<&str>, failed: Option<&str>) -> bool {
+    interactive || (if install_failed { failed } else { notified }) != Some(version)
 }
 
 fn upgraded_from(last: &str) -> bool {
@@ -219,6 +228,17 @@ mod tests {
         assert!(!installs_unasked(true, true, false, true));    // the menu's check asks first
         assert!(!installs_unasked(true, false, true, true));    // skipped version
         assert!(!installs_unasked(true, false, false, false));  // can't replace itself
+    }
+
+    #[test]
+    fn a_failed_install_is_told_once_even_after_the_version_was_announced() {
+        let v = Some("9.9.9");
+        assert!(tells(false, true, "9.9.9", v, None));             // announced before, failing for the first time
+        assert!(tells(false, true, "9.9.9", v, Some("9.9.8")));    // an older version's failure was told
+        assert!(!tells(false, true, "9.9.9", v, v));               // the next day, failing again
+        assert!(tells(false, false, "9.9.9", None, None));
+        assert!(!tells(false, false, "9.9.9", v, None));
+        assert!(tells(true, false, "9.9.9", v, v));                // the menu's check always answers
     }
 
     fn rel(below: Option<&str>, version: &str) -> Release {
