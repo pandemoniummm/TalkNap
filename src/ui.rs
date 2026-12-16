@@ -41,6 +41,16 @@ fn confirm_label(title: &str, text: &str, ok: &str, cancel: &str) -> bool {
     }
 }
 
+/// "업데이트 완료", if one is waiting to be told.
+fn tell_updated() {
+    if let Some(from) = updater::take_updated_from() {
+        crate::server::note(&format!("update notice shown (from {from})"));
+        show(&notices::updated(&from));
+    }
+}
+
+fn is_skipped(f: &Release) -> bool { updater::skipped().as_deref() == Some(f.version.as_str()) }
+
 enum UserEvent {
     Menu(MenuId),
     UpdateChecked(Result<Check, CheckError>, bool),
@@ -231,7 +241,9 @@ impl App {
         platform::first_run();
         #[cfg(any(windows, target_os = "macos"))]
         platform::register_notifications();
-        let updated_from = updater::note_version();
+        let previous = updater::note_version();
+        let just_updated = previous.is_some();
+        let updated_from = updater::hold_updated_from(previous);
         self.start(true);
         #[cfg(any(windows, target_os = "macos"))]
         platform::start_kakao(at_sign_in);
@@ -248,8 +260,13 @@ impl App {
         let builder = builder.with_icon(i);
         self.tray = builder.build().ok();
         self.refresh();
-        if let Some(prev) = &updated_from {
-            show(&notices::updated(prev));
+        // Right after an update the next version is looked for at once, and "업데이트 완료" waits for the answer: going
+        // on to a newer one (through a `via` version), only the last copy tells it (#80).
+        let check_first = updated_from.as_ref().filter(|_| updater::holds_notice_at_start(just_updated, updater::enabled()));
+        if let Some(from) = check_first {
+            crate::server::note(&format!("update notice held (from {from})"));
+        } else {
+            tell_updated();
         }
         #[cfg(any(windows, target_os = "macos"))]
         {
@@ -261,6 +278,7 @@ impl App {
             }
             platform::watch_kakao_active();
         }
+        if check_first.is_some() { self.check_updates(false); }
     }
 
     /// The blank ad's button was clicked: the tray's menu at the cursor.
@@ -337,17 +355,23 @@ impl App {
             Ok(Check::UpToDate) => "update check: up to date".into(),
             Err(e) => format!("update check failed: {e:?}"),
         });
+        // a held "업데이트 완료" is told now, unless this check goes on to a newer version by itself
+        let newer = match &result { Ok(Check::Available(f)) => Some(f), _ => None };
+        let goes_on = updater::installs_unasked(newer.is_some(), interactive, newer.is_some_and(is_skipped), platform::can_update_in_place());
+        if !goes_on { tell_updated(); }
         match result {
             Ok(Check::Available(f)) => {
-                let skipped = updater::skipped().as_deref() == Some(f.version.as_str());
-                if !interactive && skipped { return false; }
+                if !interactive && is_skipped(&f) { return false; }
                 // automatic update (#37): found by the daily check (only made while it's on), installed without
                 // asking; the new copy says "업데이트 완료". If it can't, ask as before.
-                if !interactive && platform::can_update_in_place() {
+                if goes_on {
                     crate::server::note(&format!("update {}: installing automatically", f.version));
                     match platform::install_update(&f) {
                         Ok(()) => { crate::server::note(&format!("update {}: verified, handing over", f.version)); return true; }
-                        Err(e) => crate::server::note(&format!("update {} failed: {e}", f.version)),
+                        Err(e) => {
+                            crate::server::note(&format!("update {} failed: {e}", f.version));
+                            tell_updated();
+                        }
                     }
                 }
                 self.pending = Some(f.clone());

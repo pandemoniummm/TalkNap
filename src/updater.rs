@@ -11,7 +11,8 @@
 //! The file may also carry the bottom banner's ad placement ids, signed on their own; verified ones are kept in
 //! the BannerUnits setting (banner::is_bottom_banner).
 //!
-//! Settings: UpdateCheck ("0" turns automatic update off: no daily check), SkippedVersion, NotifiedVersion, LastVersion, BannerUnits.
+//! Settings: UpdateCheck ("0" turns automatic update off: no daily check), SkippedVersion, NotifiedVersion, LastVersion, UpdatedFrom
+//! (the version the "업데이트 완료" notice still waiting to be shown names), BannerUnits.
 
 use crate::feed::{self, Next, Release, Version, VerifyError};
 use crate::{platform, VERSION};
@@ -103,6 +104,38 @@ pub fn note_version() -> Option<String> {
     last.filter(|l| upgraded_from(l))
 }
 
+/// Keeps the version the "업데이트 완료" notice names (`previous`: note_version's) until the notice is shown: a chain
+/// of updates through `via` versions is told once, from the first version (#80).
+pub fn hold_updated_from(previous: Option<String>) -> Option<String> {
+    let held = platform::get("UpdatedFrom");
+    let from = first_version(held.clone(), previous);
+    if from != held { platform::set("UpdatedFrom", from.as_deref()); }
+    from
+}
+
+/// The held version wins over the newer previous one, unless it isn't older than this copy (a downgrade since).
+fn first_version(held: Option<String>, previous: Option<String>) -> Option<String> {
+    held.filter(|h| upgraded_from(h)).or(previous)
+}
+
+/// The held version, forgotten: its notice is being shown.
+pub fn take_updated_from() -> Option<String> {
+    let held = platform::get("UpdatedFrom");
+    if held.is_some() { platform::set("UpdatedFrom", None); }
+    held
+}
+
+/// Whether the notice waits at start for an update check: only right after an update, with automatic update on. A
+/// notice left over from a run that ended before its check is shown right away.
+pub fn holds_notice_at_start(just_updated: bool, automatic: bool) -> bool { just_updated && automatic }
+
+/// Whether a check's result is installed without asking: a newer version (not up to date, not a failed check), found
+/// by the automatic check (not the menu's), not skipped, and this copy can replace itself. Then a held notice waits
+/// for the new copy; otherwise it is shown now.
+pub fn installs_unasked(found_newer: bool, interactive: bool, skipped: bool, in_place: bool) -> bool {
+    found_newer && !interactive && !skipped && in_place
+}
+
 fn upgraded_from(last: &str) -> bool {
     matches!((Version::parse(last), Version::parse(VERSION)), (Some(a), Some(b)) if a < b)
 }
@@ -159,6 +192,33 @@ mod tests {
         assert!(!upgraded_from(VERSION));
         assert!(!upgraded_from("999.0.0"));   // downgrade
         assert!(!upgraded_from("not a version"));
+    }
+
+    #[test]
+    fn notice_names_the_first_version_of_a_chain() {
+        let v = |s: &str| Some(s.to_string());
+        assert_eq!(first_version(v("0.0.1"), v("0.0.2")), v("0.0.1"));
+        assert_eq!(first_version(None, v("0.0.2")), v("0.0.2"));
+        assert_eq!(first_version(v("0.0.1"), None), v("0.0.1"));   // quit before the check's result
+        assert_eq!(first_version(None, None), None);
+        assert_eq!(first_version(v("999.0.0"), None), None);      // downgraded since
+        assert_eq!(first_version(v(VERSION), None), None);
+    }
+
+    #[test]
+    fn notice_waits_only_right_after_an_update_with_automatic_update() {
+        assert!(holds_notice_at_start(true, true));
+        assert!(!holds_notice_at_start(true, false));
+        assert!(!holds_notice_at_start(false, true));
+    }
+
+    #[test]
+    fn notice_passes_to_the_next_copy_only_when_it_is_installed_unasked() {
+        assert!(installs_unasked(true, false, false, true));
+        assert!(!installs_unasked(false, false, false, true));  // up to date, or the check failed
+        assert!(!installs_unasked(true, true, false, true));    // the menu's check asks first
+        assert!(!installs_unasked(true, false, true, true));    // skipped version
+        assert!(!installs_unasked(true, false, false, false));  // can't replace itself
     }
 
     fn rel(below: Option<&str>, version: &str) -> Release {
