@@ -96,8 +96,8 @@ html[data-theme=dark] .av{color:rgba(255,255,255,.5)}html[data-theme=dark] .av.b
 .ad .mk{position:absolute;right:calc(8 * var(--u));top:calc(8 * var(--u));font-size:calc(10 * var(--u));font-weight:700;color:#7a4fd8;background:#fff;border-radius:999px;padding:calc(2 * var(--u)) calc(6 * var(--u))}
 .nap{background:linear-gradient(to right,var(--k-side) calc(78 * var(--u)),var(--k-list) calc(78 * var(--u)));
   clip-path:inset(0 calc(100% - var(--x,55%)) 0 0)}
-.kah{position:absolute;left:calc(39 * var(--u));top:50%;width:calc(20 * var(--u));height:calc(20 * var(--u));box-sizing:content-box;
-  padding:calc(8 * var(--u));border-radius:50%;transform:translate(-50%,-50%);color:var(--k-icon);cursor:pointer;background:none;border:0}
+.kah{position:absolute;left:calc(39 * var(--u));top:50%;width:calc(25 * var(--u));height:calc(25 * var(--u));box-sizing:content-box;
+  padding:calc(5.5 * var(--u));border-radius:50%;transform:translate(-50%,-50%);color:var(--k-icon);cursor:pointer;background:none;border:0}
 .kah:hover,.kah[aria-expanded=true]{background:rgba(0,0,0,.06)}
 html[data-theme=dark] .kah:hover,html[data-theme=dark] .kah[aria-expanded=true]{background:rgba(255,255,255,.07)}
 .kah svg{width:100%;height:100%;display:block}
@@ -154,7 +154,9 @@ body{min-height:100vh;min-height:100svh;display:flex;flex-direction:column}
   .steps li+li::before{width:10px;margin:0 8px 0 0}
   .steps li:first-child::before{content:"";width:10px;height:1.5px;margin:0 8px 0 0;background:var(--line)}
   .note svg{display:none}
-  :root{--u:calc((100vw - 64px) / 420)}
+  /* 창(420)과 팻말 자리(24)가 .hero 안 너비를 꽉 채움. vw가 아니라 cqw라 여백·스크롤바가 빠짐 */
+  .hero{container-type:inline-size}
+  .stage{--u:calc(100cqw / 444)}
 }
 </style>
 <link href="https://fonts.googleapis.com/css2?family=Nanum+Pen+Script&display=swap" rel="stylesheet">
@@ -199,7 +201,7 @@ body{min-height:100vh;min-height:100svh;display:flex;flex-direction:column}
         <div class="ad"><div class="card"><div class="thumb">%</div><div><div class="t1">이번 주만 최대 70% 할인</div><div class="t2">지금 확인하고 쿠폰 받기</div></div><div class="cta">바로가기</div><span class="mk">AD</span></div></div>
         <div class="nap">
           <button class="kah" id="kah" aria-haspopup="menu" aria-expanded="false" title="TalkNap">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="7.375" y="4" width="9.25" height="16" rx="1.25"/><circle cx="12" cy="8.5" r="1.75" fill="currentColor" stroke="none"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.37" aria-hidden="true"><rect x="7.375" y="4" width="9.25" height="16" rx="1.25"/><circle cx="12" cy="8.5" r="1.75" fill="currentColor" stroke="none"/></svg>
           </button>
         </div>
         <div class="cut"><i></i></div>
