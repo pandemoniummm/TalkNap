@@ -363,7 +363,8 @@ impl App {
             Ok(Check::Available(f)) => {
                 if !interactive && is_skipped(&f) { return false; }
                 // automatic update (#37): found by the daily check (only made while it's on), installed without
-                // asking; the new copy says "업데이트 완료". If it can't, ask as before.
+                // asking; the new copy says "업데이트 완료". If installing fails, say so and ask.
+                let mut install_failed = false;
                 if goes_on {
                     crate::server::note(&format!("update {}: installing automatically", f.version));
                     match platform::install_update(&f) {
@@ -371,26 +372,30 @@ impl App {
                         Err(e) => {
                             crate::server::note(&format!("update {} failed: {e}", f.version));
                             tell_updated();
+                            install_failed = true;
                         }
                     }
                 }
                 self.pending = Some(f.clone());
                 self.refresh();
-                let first_notice = updater::notified().as_deref() != Some(f.version.as_str());
-                if interactive || first_notice {
+                let (notified, failed) = (updater::notified(), updater::failure_notified());
+                if updater::tells(interactive, install_failed, &f.version, notified.as_deref(), failed.as_deref()) {
                     updater::set_notified(&f.version);
+                    if install_failed { updater::set_failure_notified(&f.version); }
                     // a notification with Update / Later (found by the daily check or from the menu); the
                     // notification itself or Update installs, no further question
+                    let n = notices::found(&f.version, install_failed);
                     #[cfg(any(windows, target_os = "macos"))]
                     {
                         let p = self.proxy.clone();
-                        let n = notices::new_version(&f.version);
                         let shown = platform::notify(&n.title, &n.body, notices::UPDATE_BUTTONS,
                             Some(Box::new(move |id| {
                                 if id.as_deref() != Some("later") { let _ = p.send_event(UserEvent::InstallUpdate); }
                             })));
                         if shown { return false; }
                     }
+                    // no notifications: the same words in a box
+                    if install_failed { return confirm(&n.title, &n.body, notices::UPDATE, notices::LATER) && self.install(f); }
                     return self.offer(f);
                 }
             }
