@@ -217,15 +217,6 @@ impl App {
         }
     }
 
-    /// macOS (#79): clears the icon cache (asks for an administrator). True when done.
-    #[cfg(target_os = "macos")]
-    fn clear_icon_cache(&mut self) -> bool {
-        match platform::clear_icon_cache() {
-            Ok(()) => { crate::server::note("icon cache cleared"); true }
-            Err(e) => { crate::server::note(&format!("icon cache not cleared: {e}")); false }
-        }
-    }
-
     fn offer(&mut self, f: Release) -> bool {
         if ask(&notices::offer_update(&f.version)) { return self.install(f); }
         false
@@ -241,9 +232,6 @@ impl App {
         #[cfg(any(windows, target_os = "macos"))]
         platform::register_notifications();
         let updated_from = updater::note_version();
-        // before setup, so a hosts write it needs takes the icon cleanup along (one password, #79)
-        #[cfg(target_os = "macos")]
-        if let Some(prev) = &updated_from { platform::note_updated_from(prev); }
         self.start(true);
         #[cfg(any(windows, target_os = "macos"))]
         platform::start_kakao(at_sign_in);
@@ -260,10 +248,6 @@ impl App {
         let builder = builder.with_icon(i);
         self.tray = builder.build().ok();
         self.refresh();
-        // macOS (#79): updated from a version with the old icon, the icon cache is cleared once (asked at every
-        // start until done; the server already runs). Before "업데이트 완료", so that one shows the new icon.
-        #[cfg(target_os = "macos")]
-        if platform::icon_cache_pending() { self.clear_icon_cache(); }
         if let Some(prev) = &updated_from {
             show(&notices::updated(prev));
         }
@@ -390,13 +374,6 @@ impl App {
                 self.pending = None;
                 self.refresh();
                 if interactive { show(&notices::up_to_date()); }
-            }
-            // the update waits for the icon cleanup (#79): from the menu, offer it, then check again
-            #[cfg(target_os = "macos")]
-            Err(CheckError::IconCache) => {
-                if interactive && ask(&notices::icon_cache_before_update()) && self.clear_icon_cache() {
-                    self.check_updates(true);
-                }
             }
             Err(e) => if interactive { error(&e.problem()) },
         }

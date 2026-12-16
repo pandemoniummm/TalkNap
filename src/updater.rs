@@ -62,21 +62,13 @@ pub enum Check { UpToDate, Available(Release) }
 /// Why the check failed: the update information couldn't be fetched, or what came isn't valid (already worded
 /// for the user).
 #[derive(Debug)]
-pub enum CheckError {
-    Network(String),
-    Feed(String),
-    /// macOS: the notification icon cleanup (#79) isn't done yet; no update until it is.
-    #[cfg(target_os = "macos")]
-    IconCache,
-}
+pub enum CheckError { Network(String), Feed(String) }
 
 impl CheckError {
     pub fn problem(&self) -> crate::notices::Problem {
         match self {
             CheckError::Network(e) => crate::notices::check_failed_offline(e),
             CheckError::Feed(e) => crate::notices::check_failed(e),
-            #[cfg(target_os = "macos")]
-            CheckError::IconCache => crate::notices::icon_cache_blocks_update(),
         }
     }
 }
@@ -87,9 +79,6 @@ pub fn check() -> Result<Check, CheckError> {
     if let Some(units) = next.verified_units(crate::keys::PUBLIC_KEYS) {
         platform::set(crate::banner::FEED_UNITS, Some(&units.join(",")));
     }
-    // after the ad placement ids: those keep coming while updates wait
-    #[cfg(target_os = "macos")]
-    if platform::icon_cache_pending() { return Err(CheckError::IconCache); }
     Ok(match next.pick(VERSION) { Some(r) => Check::Available(r.clone()), None => Check::UpToDate })
 }
 
