@@ -673,8 +673,34 @@ pub fn restart_kakao() {
             if pids.iter().all(|&p| unsafe { kill(p, 0) } != 0) { break; }
             std::thread::sleep(std::time::Duration::from_millis(250));
         }
-        let _ = Command::new("/usr/bin/open").args(["-b", KAKAO_BUNDLE_ID]).spawn();
+        match open_retrying(&["-b", KAKAO_BUNDLE_ID]) {
+            Ok(1) => {}
+            Ok(n) => crate::server::note(&format!("KakaoTalk started on try {n}")),
+            Err(e) => crate::server::note(&format!("KakaoTalk not started: {e}")),
+        }
     });
+}
+
+/// Runs `open` until it succeeds, up to 10 times 500 ms apart; returns which try did. Right after an app exits,
+/// LaunchServices may still match the old process and fail with -600 (procNotFound), leaving the app closed.
+fn open_retrying(args: &[&str]) -> Result<u32, String> {
+    retry(10, std::time::Duration::from_millis(500), || {
+        let out = Command::new("/usr/bin/open").args(args).output().map_err(|e| e.to_string())?;
+        if out.status.success() { return Ok(()); }
+        Err(String::from_utf8_lossy(&out.stderr).split_whitespace().collect::<Vec<_>>().join(" "))
+    })
+}
+
+/// Calls `f` until it succeeds, at most `tries` times with `wait` in between: which try succeeded, or the last error.
+fn retry(tries: u32, wait: std::time::Duration, mut f: impl FnMut() -> Result<(), String>) -> Result<u32, String> {
+    let mut n = 1;
+    loop {
+        match f() {
+            Ok(()) => return Ok(n),
+            Err(e) if n >= tries => return Err(e),
+            Err(_) => { n += 1; std::thread::sleep(wait); }
+        }
+    }
 }
 
 /// KakaoTalk's process id while it is the active app, 0 otherwise.
@@ -980,6 +1006,21 @@ mod tests {
         assert_eq!(place(&home().join("Desktop/x/TalkNap.app")), "~/Desktop/x");
         assert_eq!(place(Path::new("/opt/apps/TalkNap.app")), "/opt/apps");
         assert_eq!(place(Path::new("/Volumes/NoSuchVolume-talknap/TalkNap.app")), "외장 디스크(NoSuchVolume-talknap)");
+    }
+
+    #[test]
+    fn retry_stops_at_the_first_success_or_the_limit() {
+        let run = |succeeds_on: u32| {
+            let mut calls = 0;
+            let r = retry(3, std::time::Duration::ZERO, || {
+                calls += 1;
+                if calls == succeeds_on { Ok(()) } else { Err(format!("failed {calls}")) }
+            });
+            (r, calls)
+        };
+        assert_eq!(run(1), (Ok(1), 1));
+        assert_eq!(run(3), (Ok(3), 3));
+        assert_eq!(run(4), (Err("failed 3".into()), 3));
     }
 
     #[test]
