@@ -8,7 +8,7 @@ Rust 하나로 두 플랫폼을 만듭니다.
 
 | 경로 | 내용 |
 |---|---|
-| `src/` | 공통: 로컬 HTTPS 서버(`server.rs`), 빈 광고(`banner.rs`), 인증서(`certs.rs`), hosts(`hosts.rs`), 설정 단계(`setup.rs`), 업데이트(`feed.rs`, `updater.rs`), 트레이·메뉴 막대(`ui.rs`), 사용자에게 보이는 알림·창·메뉴(`notices.rs`)와 그 문구(`text.toml`) |
+| `src/` | 공통: 로컬 HTTPS 서버(`server.rs`), 빈 광고(`banner.rs`), 인증서(`certs.rs`), hosts(`hosts.rs`), 설정 단계(`setup.rs`), 업데이트(`feed.rs`, `updater.rs`), 트레이·메뉴 막대(`ui.rs`), 사용자에게 보이는 모든 문구(`notices.rs`) |
 | `src/platform/` | `windows.rs`(설치·레지스트리·UAC·인증서 저장소), `macos.rs`(앱 번들·키체인·LaunchAgent) |
 | `packaging/` | `windows/build.ps1`(`dist/TalkNap.exe`), `macos/build.sh`(`TalkNap.app` 번들·서명·`dist/TalkNap.dmg`), `macos/Info.plist` |
 | `tools/` | 업데이트 정보 만들기·서명(`feed-sign/`, Ed25519), macOS 코드 서명 인증서(`new-macos-signing-cert.sh`), 업데이트 리허설용 시험 키(`test-feed/`) |
@@ -20,10 +20,6 @@ Rust 하나로 두 플랫폼을 만듭니다.
 | `site/` | 소개·다운로드 페이지(GitHub Pages, `.github/workflows/pages.yml`이 main에서 배포) |
 | `docs/kakaotalk.md` | 카카오톡의 광고 요청·응답·창 구조(실측) |
 | `VERSION` | 두 플랫폼 공통 버전 (`Cargo.toml`의 `version`과 같게) |
-
-### 문구 (`text.toml`)
-
-앱이 보여 주는 문구는 모두 `src/text.toml`에 있습니다. 문구만 고칠 때는 이 파일만 바꾸고 다시 빌드합니다. 코드는 `text!(new_version.body, version = v)`처럼 id로 부릅니다. `build.rs`가 이 파일로 `text!` 매크로를 만들어, 없는 id를 부르거나 `{version}` 같은 자리를 지우거나 이름을 바꾸면 빌드가 실패합니다. 쓰지 않는 문구가 남으면 테스트가 실패합니다. 앱 문구가 아닌 것(카카오톡 창 제목 비교 등)은 코드에 둡니다.
 
 ### 빈 광고 (`banner.rs`)
 
@@ -87,6 +83,8 @@ cargo run --release --manifest-path tools/icon-gen/Cargo.toml
 소개 페이지(`site/`)는 `icon.svg`와 `icon-256.png` 사본을 씁니다. 아이콘을 바꾸면 `site/`에도 복사합니다.
 
 사이드바 버튼(`banner.rs`)과 트레이 아이콘(`ui.rs`의 `icon_rgba`)은 `assets/icon-line.svg`와 같은 모양을 코드로 그립니다. 모양을 바꾸면 셋을 함께 고칩니다.
+
+README의 카카오톡 창 그림(`assets/readme/kakaotalk*.svg`)은 `python3 tools/site/window.py`로 만듭니다. 메뉴 버튼 모양을 바꾸면 이 스크립트의 `BUTTON`도 고치고 다시 실행합니다. 링크 미리보기(`site/og.png`)는 이 그림을 써서 `swift tools/site/og.swift`(macOS, 저장소 폴더에서)로 만들므로 이어서 실행합니다.
 
 macOS는 번들 ID로 찾은 앱 아이콘을 시스템 아이콘 캐시에 두고 갱신하지 않아, 아이콘을 바꾼 뒤 업데이트한 앱은 알림에 옛 아이콘이 남습니다(재부팅해도 그대로, #79). 앱이 고치지 않고 릴리스 노트와 README "자주 묻는 질문"에 아래 두 줄을 안내합니다(첫 줄은 캐시를 지우고, 둘째 줄은 알림 프로세스를 다시 시작합니다. 지운 캐시는 macOS가 다시 만듭니다).
 

@@ -23,15 +23,15 @@ Windows (64비트) · macOS 11 이상 (Apple silicon, Intel)
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="site/kakaotalk-mac-ad-dark.png">
-    <img src="site/kakaotalk-mac-ad-light.png" width="360" alt="광고가 있는 카카오톡">
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/kakaotalk-ad-dark.svg">
+    <img src="assets/readme/kakaotalk-ad-light.svg" width="360" alt="광고가 있는 카카오톡">
   </picture>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="site/kakaotalk-mac-dark.png">
-    <img src="site/kakaotalk-mac-light.png" width="360" alt="TalkNap으로 광고 칸을 비운 카카오톡">
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/kakaotalk-dark.svg">
+    <img src="assets/readme/kakaotalk-light.svg" width="360" alt="TalkNap으로 광고 칸을 비운 카카오톡">
   </picture>
   <br>
-  <sub>왼쪽: 원래 카카오톡 · 오른쪽: TalkNap을 켠 카카오톡 (macOS)</sub>
+  <sub>왼쪽: 원래 카카오톡 · 오른쪽: TalkNap을 켠 카카오톡 (macOS, 설명을 위해 그린 예시)</sub>
 </p>
 
 ## 기능
