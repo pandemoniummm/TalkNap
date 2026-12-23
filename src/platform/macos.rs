@@ -71,7 +71,7 @@ pub fn trust_certificate(p: &Paths) -> Result<(), String> {
     let ok = Command::new("/usr/bin/security")
         .args(["add-trusted-cert", "-r", "trustRoot", "-p", "ssl", "-k"]).arg(login_keychain()).arg(&p.pem)
         .status().map(|s| s.success()).unwrap_or(false);
-    if ok { Ok(()) } else { Err("인증서가 등록되지 않았습니다.\n메뉴에서 '광고 칸 비우기 시작'을 다시 눌러 주세요.".into()) }
+    if ok { Ok(()) } else { Err(text!(setup_error.certificate_not_trusted).into()) }
 }
 
 pub fn untrust_certificate(p: &Paths) {
@@ -119,8 +119,8 @@ pub fn set_hosts(add: bool) -> Result<(), String> {
     let tmp = data_dir().join("hosts.new");
     std::fs::create_dir_all(data_dir()).map_err(|e| e.to_string())?;
     std::fs::write(&tmp, new).map_err(|e| e.to_string())?;
-    let prompt = if add { "TalkNap이 카카오톡 광고 주소 두 개를 이 Mac으로 돌리려고 합니다." }
-                 else { "TalkNap이 hosts 파일에 넣었던 두 줄을 지우려고 합니다." };
+    let prompt = if add { text!(password_prompt.add_hosts) } else { text!(password_prompt.remove_hosts) };
+    let prompt = prompt.replace('\\', "\\\\").replace('"', "\\\"");   // inside an AppleScript string
     let script = format!(
         // The resolver didn't always pick up the new file after a plain HUP: flush, then restart it (launchd
         // starts it again at once). The flush steps run even if an earlier one fails.
@@ -128,7 +128,7 @@ pub fn set_hosts(add: bool) -> Result<(), String> {
     );
     let ok = Command::new("/usr/bin/osascript").arg("-e").arg(script).arg(&tmp).status().map(|s| s.success()).unwrap_or(false);
     let _ = std::fs::remove_file(&tmp);
-    if ok { Ok(()) } else { Err("관리자 권한을 받지 못해 hosts 파일을 바꾸지 못했습니다.".into()) }
+    if ok { Ok(()) } else { Err(text!(setup_error.hosts_not_allowed).into()) }
 }
 
 // ---------------------------------------------------------------- app location, login item, single instance
@@ -183,10 +183,10 @@ fn place(app: &Path) -> String {
         let mounted_image = Command::new("/usr/bin/hdiutil").arg("info").output()
             .map(|o| String::from_utf8_lossy(&o.stdout).lines().any(|l| l.ends_with(&format!("\t/Volumes/{volume}"))))
             .unwrap_or(false);
-        return if mounted_image { format!("디스크 이미지({volume})") } else { format!("외장 디스크({volume})") };
+        return if mounted_image { text!(place.disk_image, volume = volume) } else { text!(place.external_disk, volume = volume) };
     }
     let home = home();
-    for (folder, name) in [("Downloads", "다운로드 폴더"), ("Desktop", "데스크탑"), ("Documents", "문서 폴더")] {
+    for (folder, name) in [("Downloads", text!(place.downloads)), ("Desktop", text!(place.desktop)), ("Documents", text!(place.documents))] {
         if dir == home.join(folder) { return name.into(); }
     }
     match dir.strip_prefix(&home) {
@@ -278,7 +278,7 @@ fn plist_points_to(plist: &str, app: &Path) -> bool { plist == login_agent_plist
 pub fn set_login_item(on: bool) -> Result<(), String> {
     let path = launch_agent();
     if !on { let _ = std::fs::remove_file(&path); return Ok(()); }
-    let app = bundle_path().ok_or("앱 위치를 알 수 없습니다.")?;
+    let app = bundle_path().ok_or(text!(setup_error.app_not_found))?;
     std::fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
     std::fs::write(&path, login_agent_plist(&app)).map_err(|e| e.to_string())
 }
@@ -390,12 +390,11 @@ pub fn started_again() -> bool {
     let before = answered_at();
     signal_running();
     if wait_answer(&before) { return false; }
-    let name = "TalkNap이";
     let Some(app) = running_app(BUNDLE_ID) else {
-        crate::ui::error(&crate::notices::other_copy_unknown(name));
+        crate::ui::error(&crate::notices::other_copy_unknown());
         return false;
     };
-    if !crate::ui::ask(&crate::notices::other_copy_running(name, &app.display().to_string())) { return false; }
+    if !crate::ui::ask(&crate::notices::other_copy_running(&app.display().to_string())) { return false; }
     stop_app(&app, copy_running);
     !copy_running()
 }
@@ -519,23 +518,23 @@ pub fn extract_verified_app(dmg: &Path, work: &Path, version: &str) -> Result<Pa
     let bad = |why: &str| VerifyError::BadPackage(why.to_string());
     let mount = work.join("mount");
     std::fs::create_dir_all(&mount).map_err(|e| bad(&e.to_string()))?;
-    if !attach_image(dmg, &mount) { return Err(bad("디스크 이미지를 열지 못했습니다")); }
+    if !attach_image(dmg, &mount) { return Err(bad(text!(package_error.image_not_opened))); }
     let result = (|| {
         let source = mount.join(APP_NAME);
-        let meta = std::fs::symlink_metadata(&source).map_err(|_| bad("앱이 없습니다"))?;
-        if !meta.is_dir() { return Err(bad("앱이 없습니다")); }
+        let meta = std::fs::symlink_metadata(&source).map_err(|_| bad(text!(package_error.no_app)))?;
+        if !meta.is_dir() { return Err(bad(text!(package_error.no_app))); }
         let copy = work.join(APP_NAME);
         let ok = Command::new("/usr/bin/ditto").arg("--noqtn").arg(&source).arg(&copy).status().map(|s| s.success()).unwrap_or(false);
-        if !ok { return Err(bad("앱을 복사하지 못했습니다")); }
+        if !ok { return Err(bad(text!(package_error.not_copied))); }
         let plist = copy.join("Contents/Info.plist");
         let read = |key: &str| Command::new("/usr/bin/plutil").args(["-extract", key, "raw", "-o", "-"]).arg(&plist)
             .output().ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
-        if read("CFBundleIdentifier") != BUNDLE_ID { return Err(bad("번들 ID가 다릅니다")); }
-        if read("CFBundleShortVersionString") != version { return Err(bad("버전이 다릅니다")); }
+        if read("CFBundleIdentifier") != BUNDLE_ID { return Err(bad(text!(package_error.other_bundle_id))); }
+        if read("CFBundleShortVersionString") != version { return Err(bad(text!(package_error.other_version))); }
         let signed = Command::new("/usr/bin/codesign")
             .args(["--verify", "--deep", "--strict"]).arg(format!("-R={}", requirement(BUNDLE_ID, SIGNING_CERT_SHA1))).arg(&copy)
             .stderr(std::process::Stdio::null()).status().map(|s| s.success()).unwrap_or(false);
-        if !signed { return Err(bad("코드 서명이 맞지 않습니다")); }
+        if !signed { return Err(bad(text!(package_error.bad_code_signature))); }
         Ok(copy)
     })();
     detach_image(&mount);
@@ -1001,11 +1000,11 @@ mod tests {
 
     #[test]
     fn place_names_the_folder() {
-        assert_eq!(place(&home().join("Downloads/TalkNap.app")), "다운로드 폴더");
-        assert_eq!(place(&home().join("Desktop/TalkNap.app")), "데스크탑");
+        assert_eq!(place(&home().join("Downloads/TalkNap.app")), text!(place.downloads));
+        assert_eq!(place(&home().join("Desktop/TalkNap.app")), text!(place.desktop));
         assert_eq!(place(&home().join("Desktop/x/TalkNap.app")), "~/Desktop/x");
         assert_eq!(place(Path::new("/opt/apps/TalkNap.app")), "/opt/apps");
-        assert_eq!(place(Path::new("/Volumes/NoSuchVolume-talknap/TalkNap.app")), "외장 디스크(NoSuchVolume-talknap)");
+        assert_eq!(place(Path::new("/Volumes/NoSuchVolume-talknap/TalkNap.app")), text!(place.external_disk, volume = "NoSuchVolume-talknap"));
     }
 
     #[test]
@@ -1202,11 +1201,11 @@ mod tests {
             r
         };
         check("KAH_SIGNED_DMG").expect("signed image");
-        assert!(matches!(check("KAH_UNSIGNED_DMG"), Err(VerifyError::BadPackage(ref w)) if w.contains("서명")));
+        assert!(matches!(check("KAH_UNSIGNED_DMG"), Err(VerifyError::BadPackage(ref w)) if w == text!(package_error.bad_code_signature)));
         let work = std::env::temp_dir().join(format!("kah-dmg-ver-{}", std::process::id()));
         std::fs::create_dir_all(&work).unwrap();
         let r = extract_verified_app(Path::new(&std::env::var("KAH_SIGNED_DMG").unwrap()), &work, "0.0.1");
         let _ = std::fs::remove_dir_all(&work);
-        assert!(matches!(r, Err(VerifyError::BadPackage(ref w)) if w.contains("버전")));
+        assert!(matches!(r, Err(VerifyError::BadPackage(ref w)) if w == text!(package_error.other_version)));
     }
 }

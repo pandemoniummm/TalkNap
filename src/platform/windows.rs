@@ -121,7 +121,7 @@ pub fn certificate_trusted(p: &Paths) -> bool {
 /// Adds the certificate to the user's trusted roots. Windows asks the user to confirm.
 pub fn trust_certificate(p: &Paths) -> Result<(), String> {
     if certutil(&[OsStr::new("-user"), OsStr::new("-addstore"), OsStr::new("-f"), OsStr::new("Root"), p.der.as_os_str()]) { Ok(()) }
-    else { Err("인증서가 등록되지 않았습니다.\n메뉴에서 '광고 칸 비우기 시작'을 다시 눌러 주세요.".into()) }
+    else { Err(text!(setup_error.certificate_not_trusted).into()) }
 }
 
 pub fn untrust_certificate(p: &Paths) {
@@ -143,7 +143,7 @@ pub fn set_hosts(add: bool) -> Result<(), String> {
     info.lpParameters = params.as_ptr();
     info.nShow = 0;
     if unsafe { ShellExecuteExW(&mut info) } == 0 || info.hProcess.is_null() {
-        return Err("관리자 권한을 받지 못해 hosts 파일을 바꾸지 못했습니다.".into());
+        return Err(text!(setup_error.hosts_not_allowed).into());
     }
     let mut code = 1u32;
     unsafe {
@@ -151,7 +151,7 @@ pub fn set_hosts(add: bool) -> Result<(), String> {
         GetExitCodeProcess(info.hProcess, &mut code);
         CloseHandle(info.hProcess);
     }
-    if code != 0 { return Err("hosts 파일을 바꾸지 못했습니다.".into()); }
+    if code != 0 { return Err(text!(setup_error.hosts_not_written).into()); }
     Ok(())
 }
 
@@ -378,7 +378,7 @@ pub fn install(quiet: bool) -> Result<(), String> {
         std::thread::sleep(std::time::Duration::from_millis(500));
         copied = std::fs::copy(self_path(), installed_exe());
     }
-    copied.map_err(|e| format!("설치하지 못했습니다: {e}"))?;
+    copied.map_err(|e| text!(setup_error.not_installed, why = e))?;
     let mut lnk = mslnk::ShellLink::new(installed_exe()).map_err(|e| e.to_string())?;
     lnk.set_arguments(Some("--run".into()));
     lnk.set_working_dir(Some(install_dir().display().to_string()));
@@ -388,7 +388,7 @@ pub fn install(quiet: bool) -> Result<(), String> {
 
     let (k, _) = RegKey::predef(HKEY_CURRENT_USER).create_subkey(UNINSTALL_KEY).map_err(|e| e.to_string())?;
     let exe = installed_exe().display().to_string();
-    let _ = k.set_value("DisplayName", &"TalkNap (카카오톡 광고 칸 비우기)".to_string());
+    let _ = k.set_value("DisplayName", &text!(windows_apps_list.name).to_string());
     let _ = k.set_value("DisplayVersion", &VERSION.to_string());
     let _ = k.set_value("Publisher", &"TalkNap".to_string());
     let _ = k.set_value("DisplayIcon", &exe);

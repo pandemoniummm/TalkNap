@@ -32,6 +32,11 @@ use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+/// The app says these in its own words (src/notices.rs, src/text.toml).
+impl std::fmt::Display for feed::VerifyError {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result { write!(f, "{self:?}") }
+}
+
 const USAGE: &str = "usage: feed-sign keygen <file> | next <package> <version> <tag> <windows|macos> <next.json> [--via <via.json>] | units <next.json> <windows|macos> [ids-file] | verify <next.json> <package> <windows|macos> | pick <next.json> <windows|macos> <version> [--key-file <file>]";
 
 /// Takes `--name <value>` out of the arguments.
