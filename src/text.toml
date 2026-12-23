@@ -1,0 +1,277 @@
+# TalkNap이 사용자에게 보여 주는 문구. 여기서 고치고 다시 빌드하면 앱에 들어갑니다.
+#
+# - 고칠 것은 따옴표 안의 글자입니다. [이름]과 = 왼쪽은 코드에서 부르는 이름이라, 바꾸면 빌드가 안 됩니다.
+# - {version} 같은 중괄호 자리에는 앱이 값을 넣습니다. 문장 안에서 옮겨도 되지만, 지우거나 이름을 바꾸면
+#   빌드가 안 됩니다.
+# - 줄바꿈: "..." 안에서는 \n, """...""" 안에서는 그냥 줄을 바꿉니다.
+# - 이름_windows / 이름_macos: 두 플랫폼의 문구가 다를 때. 둘 다 있어야 합니다.
+# - 짧게: 제목은 알림 10자, 묻는 창 16자, 오류 창 12자, 본문은 두 줄까지(첫 실행 창은 예외). 넘으면 대부분
+#   테스트가 실패합니다.
+# - 창과 알림의 이름: title 제목, body 본문, ok 실행하는 버튼, cancel 그만두는 버튼.
+
+# ================================================================ 메뉴
+
+[menu]
+setup = "광고 칸 비우기 시작…"
+restart_kakao = "카카오톡 다시 시작"
+check = "업데이트 확인"
+update = "업데이트"
+update_to = "{version}(으)로 업데이트"
+changes = "변경 내역 보기"
+skip = "이 버전 건너뛰기"
+auto_update = "자동 업데이트"
+login = "로그인할 때 실행"
+uninstall = "TalkNap 제거…"
+quit = "종료"
+
+# 메뉴 맨 위의 상태 한 줄
+[status]
+serving = "광고 칸을 비우는 중"
+not_set_up = "아직 광고 칸을 비우지 않습니다"
+port_busy = "443 포트를 다른 프로그램이 쓰고 있습니다"
+not_routed = "광고 주소가 이 컴퓨터로 오지 않습니다"
+failed = "오류: {why}"
+
+# 여러 알림과 창이 같이 쓰는 버튼
+[button]
+update = "업데이트"
+later = "나중에"
+set_up_again = "다시 비우기"
+
+# ================================================================ 알림
+
+# 업데이트한 뒤 처음 켜졌을 때
+[updated]
+title = "업데이트 완료"
+body = "TalkNap {version}\n이전 버전 {previous}"
+
+# 새 버전을 찾았을 때. 버튼: 업데이트 / 나중에
+[new_version]
+title = "새 버전"
+body = "TalkNap {version}\n지금 업데이트할까요?"
+
+# 자동으로 설치하다 실패했을 때. 버튼: 업데이트 / 나중에
+[auto_update_failed]
+title = "업데이트 실패"
+body = "TalkNap {version}\n설치하지 못했습니다. 다시 할까요?"
+
+# 다른 프로그램이나 백신이 hosts 파일을 되돌렸을 때. 버튼: 다시 비우기 / 나중에
+[unrouted]
+title = "광고 차단이 풀렸습니다"
+body = "hosts 파일이 바뀌어 광고가 다시 보일 수 있습니다\n누르면 다시 비웁니다(관리자 권한 필요)"
+
+# 메뉴의 "업데이트 확인"을 눌렀는데 이미 최신일 때
+[up_to_date]
+title = "최신 버전"
+body = "TalkNap {version}"
+
+# Windows: 설치가 끝났을 때
+[installed]
+title = "설치 완료"
+body = "로그인하면 함께 켜집니다\n메뉴: 카카오톡 빈 칸 왼쪽 버튼"
+
+# 켜져 있는데 다시 실행했을 때
+[already_running]
+title = "이미 켜져 있습니다"
+body = "메뉴: 카카오톡 빈 칸 왼쪽 버튼"
+
+[removed]
+title = "제거 완료"
+body = "TalkNap을 지웠습니다"
+
+# macOS: 메뉴에서 "로그인할 때 실행"을 켰을 때
+[login_item_on]
+title = "로그인할 때 실행"
+body = "로그인하면 TalkNap이 함께 켜집니다\nmacOS의 백그라운드 활동 알림이 이 항목입니다"
+
+# ================================================================ 묻는 창
+
+# 처음 실행할 때.
+# Windows는 긴 줄이 단어 중간에서 끊기니 짧게 나눕니다. macOS는 앞의 빈칸을 지우고 짧은 줄도 좁게 끊으니,
+# 문장은 길게 쓰고 주소만 한 줄에 하나씩 둡니다. {login_item} 자리에는 login_item_note가 한 줄로 들어가거나
+# (로그인 항목을 막 넣었을 때) 비어 있습니다.
+[first_setup]
+title = "광고 칸 비우기"
+body_windows = """
+카카오톡 광고 칸을 비우려면 처음 한 번 준비가 필요합니다.
+
+• 이 컴퓨터 전용 인증서를 등록합니다.
+   카카오톡 광고 주소 두 곳에만 쓰입니다.
+   serv.ds.kakao.com, display.ad.daum.net
+• hosts 파일에 두 줄을 넣습니다(관리자 권한 필요).
+
+광고 서버에는 접속하지 않고, 광고 대신 빈 칸이 보입니다.
+다음 등 일부 사이트의 광고도 함께 안 보일 수 있습니다.
+제거하면 모두 원래대로 돌아갑니다."""
+body_macos = """
+카카오톡 광고 칸을 비우려면 처음 한 번 준비가 필요합니다.
+
+• 이 컴퓨터 전용 인증서를 등록합니다. 카카오톡 광고 주소 두 곳에만 쓰입니다.
+serv.ds.kakao.com
+display.ad.daum.net
+• hosts 파일에 두 줄을 넣습니다(관리자 권한 필요).
+{login_item}
+광고 서버에는 접속하지 않고, 광고 대신 빈 칸이 보입니다. 다음 등 일부 사이트의 광고도 함께 안 보일 수 있습니다. 제거하면 모두 원래대로 돌아갑니다."""
+login_item_note = "로그인할 때 TalkNap이 켜지도록 로그인 항목을 넣었습니다. macOS가 이 항목에 대해 백그라운드 활동 알림을 한 번 띄웁니다. 메뉴의 \"로그인할 때 실행\"에서 끌 수 있습니다."
+ok = "시작"
+cancel = "나중에"
+
+# 알림을 띄울 수 없을 때 새 버전을 묻는 창. 버튼: 업데이트 / 나중에
+[offer_update]
+title = "새 버전 {version}"
+body = "지금 업데이트할까요?"
+
+# 설정이 끝났는데 카카오톡이 켜져 있을 때. 취소 버튼: 나중에
+[restart_kakao]
+title = "카카오톡을 다시 시작할까요?"
+body = "광고 칸을 비우려면 카카오톡을 다시 시작해야 합니다.\n통화 중이거나 쓰던 메시지가 있으면 끊길 수 있습니다."
+ok = "다시 시작"
+
+[uninstall]
+title = "제거"
+body = "TalkNap을 제거할까요?\n이 앱이 바꾼 것을 모두 원래대로 돌려놓습니다. 카카오톡은 그대로입니다."
+ok = "제거"
+cancel = "취소"
+
+# 받은 업데이트 파일의 서명 등이 맞지 않을 때
+[update_unverified]
+title = "업데이트 중단"
+body = "받은 파일이 정식 파일인지 확인하지 못했습니다.\n릴리스 페이지에서 직접 받아 주세요."
+ok = "릴리스 페이지 열기"
+cancel = "닫기"
+
+# macOS: 앱을 바꿔 끼울 수 없는 곳에 있을 때
+[update_not_possible]
+title = "업데이트 불가"
+body = "응용 프로그램 폴더 밖이거나 권한이 없습니다.\n릴리스 페이지에서 직접 받아 주세요."
+ok = "릴리스 페이지 열기"
+cancel = "닫기"
+
+# macOS: 응용 프로그램 폴더 밖에서 실행했을 때. {here}에는 here나 here_unknown이 들어갑니다.
+[move_to_applications]
+title = "응용 프로그램 폴더로 옮기기"
+body = "{here}\n응용 프로그램 폴더로 옮겨야 로그인할 때 켜지고 업데이트됩니다."
+here = "지금 {place}에서 실행 중입니다."
+here_unknown = "응용 프로그램 폴더 밖에서 실행 중입니다."
+ok = "옮기기"
+cancel = "그대로 실행"
+
+# 위의 {place}
+[place]
+disk_image = "디스크 이미지({volume})"
+external_disk = "외장 디스크({volume})"
+downloads = "다운로드 폴더"
+desktop = "데스크탑"
+documents = "문서 폴더"
+
+# macOS: 다른 위치의 TalkNap이 켜진 채 멈춰 있을 때. {app}은 그 앱의 위치
+[other_copy_running]
+title = "다른 곳에서 실행 중"
+body = "TalkNap이 켜져 있어 이 앱을 켤 수 없습니다.\n{app}"
+ok = "끄고 이 앱 켜기"
+cancel = "닫기"
+
+# Windows: 켜져 있는 TalkNap이 멈춰 있을 때
+[not_responding]
+title = "TalkNap이 응답하지 않음"
+body = "켜져 있는 TalkNap이 응답하지 않습니다.\n끄고 다시 켤까요?"
+ok = "끄고 다시 켜기"
+cancel = "닫기"
+
+# ================================================================ 오류 창
+# {why}에는 아래 "오류의 이유"나 시스템이 알려 준 이유가 들어갑니다.
+
+[check_failed]
+title = "업데이트 확인 실패"
+body = "{why}"
+
+[check_failed_offline]
+title = "업데이트 확인 실패"
+body = "인터넷 연결을 확인해 주세요.\n{why}"
+
+[download_failed]
+title = "업데이트 실패"
+body = "인터넷 연결을 확인해 주세요.\n{why}"
+
+[setup_failed]
+title = "광고 칸 비우기 실패"
+body = "{why}"
+
+# {who}는 443 포트를 쓰고 있는 프로그램
+[port_busy]
+title = "443 포트 사용 중"
+body = "다른 프로그램이 443 포트를 쓰고 있습니다.\n{who}"
+
+# macOS: other_copy_running과 같지만 어디서 실행 중인지 모를 때
+[other_copy_unknown]
+title = "다른 곳에서 실행 중"
+body = "TalkNap이 켜져 있어 이 앱을 켤 수 없습니다.\n그 앱을 끄고 다시 실행해 주세요."
+
+# Windows: not_responding과 같지만 어느 프로세스인지 모를 때
+[not_responding_unknown]
+title = "TalkNap이 응답하지 않음"
+body = "작업 관리자에서 TalkNap을 끝내고\n다시 실행해 주세요."
+
+[failed]
+title = "오류"
+body = "{why}"
+
+# {left}는 지우지 못하고 남은 것
+[uninstall_incomplete]
+title = "제거 중 오류"
+body = "일부를 정리하지 못했습니다.\n{left}"
+
+[move_failed]
+title = "옮기기 실패"
+body = "{folder}에 직접 끌어다 놓아 주세요."
+
+[login_item_failed]
+title = "로그인 항목 변경 실패"
+body = "{why}"
+
+# ================================================================ 오류의 이유 (위 오류 창의 {why}, server.log에도 남음)
+
+[setup_error]
+certificate_not_trusted = "인증서가 등록되지 않았습니다.\n메뉴에서 '광고 칸 비우기 시작'을 다시 눌러 주세요."
+certificate_not_created = "인증서를 만들지 못했습니다: {why}"
+certificate_not_reloaded = "새 인증서로 바꾸지 못했습니다: {why}"
+certificate_not_read = "인증서를 읽지 못했습니다: {why}"
+# 위 {why}: 인증서 파일에 인증서가 없을 때(거의 없는 일)
+certificate_empty = "no certificate"
+hosts_not_allowed = "관리자 권한을 받지 못해 hosts 파일을 바꾸지 못했습니다."
+hosts_not_written = "hosts 파일을 바꾸지 못했습니다."
+not_installed = "설치하지 못했습니다: {why}"
+app_not_found = "앱 위치를 알 수 없습니다."
+
+[update_error]
+not_downloaded = "받지 못했습니다: {why}"
+not_in_applications = "응용 프로그램 폴더 밖에 있거나 바꿀 권한이 없어서 자동으로 업데이트할 수 없습니다."
+# 받은 업데이트 정보가 지나치게 클 때(거의 없는 일). 업데이트 확인 실패 창의 {why}
+feed_too_large = "too large"
+bad_feed = "업데이트 정보 형식이 올바르지 않습니다."
+outside_repository = "다운로드 주소가 이 저장소의 릴리스가 아닙니다."
+too_large = "파일이 너무 큽니다."
+size_mismatch = "파일 크기가 맞지 않습니다."
+hash_mismatch = "SHA-256이 맞지 않습니다."
+bad_signature = "서명이 맞지 않습니다."
+bad_package = "설치 파일을 확인하지 못했습니다: {why}"
+
+# macOS: 위 bad_package의 {why}
+[package_error]
+image_not_opened = "디스크 이미지를 열지 못했습니다"
+no_app = "앱이 없습니다"
+not_copied = "앱을 복사하지 못했습니다"
+other_bundle_id = "번들 ID가 다릅니다"
+other_version = "버전이 다릅니다"
+bad_code_signature = "코드 서명이 맞지 않습니다"
+
+# ================================================================ 시스템 화면에 보이는 문구
+
+# macOS가 관리자 암호를 물을 때
+[password_prompt]
+add_hosts = "TalkNap이 카카오톡 광고 주소 두 개를 이 Mac으로 돌리려고 합니다."
+remove_hosts = "TalkNap이 hosts 파일에 넣었던 두 줄을 지우려고 합니다."
+
+# Windows의 설정 > 앱 > 설치된 앱에 보이는 이름
+[windows_apps_list]
+name = "TalkNap (카카오톡 광고 칸 비우기)"

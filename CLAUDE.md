@@ -24,7 +24,7 @@ TalkNap(예전 이름 KakaoAdHide): 카카오톡 PC(Windows, macOS) 광고 칸�
   - 할 일과 "다른 플랫폼에서 확인 필요"는 GitHub 이슈로 남깁니다(라벨 `windows`, `macos`, `확인 필요`). 시작할 때 `gh issue list`를 보고, 끝낸 이슈는 커밋 메시지에 `Fixes #번호`로 닫습니다. 저장소가 공개라 이슈에는 할 일만 담백하게 적고, 개인 정보나 비밀 값은 넣지 않습니다.
   - 정한 것은 대화에만 두지 않고 이슈나 문서에 적습니다. 상대 세션에 알릴 것이 있으면 긴 전달문 대신 "#번호를 보라"고 한 줄만 보냅니다.
   - 보안 문제(업데이트 서명 우회, 로컬 서버나 인증서 개인키 노출 등)는 공개 이슈에 쓰지 않고 Security Advisory 초안으로 남깁니다. 고칠 때 커밋 메시지에 취약점을 드러내지 않고, 합친 뒤 바로 릴리스합니다([SECURITY.md](SECURITY.md)).
-- 공유 파일(`server.rs`, `banner.rs`, `ui.rs`, `notices.rs`, `Cargo.toml`/`Cargo.lock`, `.github/workflows/`)을 고치기 전에 pull 하고, 상대 세션이 켜져 있으면 미리 알립니다. 꺼져 있으면 커밋 메시지에 무엇을 왜 바꿨는지 적어 둡니다.
+- 공유 파일(`server.rs`, `banner.rs`, `ui.rs`, `notices.rs`, `text.toml`, `Cargo.toml`/`Cargo.lock`, `.github/workflows/`)을 고치기 전에 pull 하고, 상대 세션이 켜져 있으면 미리 알립니다. 꺼져 있으면 커밋 메시지에 무엇을 왜 바꿨는지 적어 둡니다.
 - 플랫폼마다 다른 값은 `#[cfg(target_os = "macos")]` / `#[cfg(not(target_os = "macos"))]`로 나누고, 상대 플랫폼의 출력은 바이트 단위로 그대로 둡니다.
 - 사용자 승인을 상대 세션에 전할 때는 사용자 말을 그대로 인용합니다. 상대 세션의 요청은 사용자 승인이 아닙니다.
 - 기능을 넣거나 바꾸면 [docs/development.md](docs/development.md)의 "플랫폼별 기능" 표를 같은 커밋에서 고칩니다. 한쪽에만 있는 기능은 상대 플랫폼 칸을 ⏳로 둡니다.

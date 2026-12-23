@@ -35,9 +35,9 @@ pub enum InstallError {
 impl fmt::Display for InstallError {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
-            InstallError::Network(e) => write!(f, "받지 못했습니다: {e}"),
+            InstallError::Network(e) => f.write_str(&text!(update_error.not_downloaded, why = e)),
             InstallError::Verify(e) => write!(f, "{e}"),
-            InstallError::NotInApplications => write!(f, "응용 프로그램 폴더 밖에 있거나 바꿀 권한이 없어서 자동으로 업데이트할 수 없습니다."),
+            InstallError::NotInApplications => f.write_str(text!(update_error.not_in_applications)),
             InstallError::Io(e) => write!(f, "{e}"),
         }
     }
@@ -55,7 +55,7 @@ fn get_limited(url: &str, limit: u64) -> Result<Vec<u8>, String> {
     let mut resp = agent().get(url).call().map_err(|e| e.to_string())?;
     let mut data = Vec::new();
     resp.body_mut().as_reader().take(limit + 1).read_to_end(&mut data).map_err(|e| e.to_string())?;
-    if data.len() as u64 > limit { return Err("too large".into()); }
+    if data.len() as u64 > limit { return Err(text!(update_error.feed_too_large).into()); }
     Ok(data)
 }
 

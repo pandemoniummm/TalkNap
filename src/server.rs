@@ -40,7 +40,7 @@ fn load_cert(cert_pem: &Path, key_pem: &Path) -> Result<Arc<CertifiedKey>, Strin
         .map_err(|e| e.to_string())?
         .collect::<Result<_, _>>()
         .map_err(|e| e.to_string())?;
-    if certs.is_empty() { return Err("no certificate".into()); }
+    if certs.is_empty() { return Err(text!(setup_error.certificate_empty).into()); }
     let key = PrivateKeyDer::from_pem_file(key_pem).map_err(|e| e.to_string())?;
     CertifiedKey::from_der(certs, key, &provider()).map(Arc::new).map_err(|e| e.to_string())
 }
