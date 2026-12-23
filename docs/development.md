@@ -8,7 +8,7 @@ Rust 하나로 두 플랫폼을 만듭니다.
 
 | 경로 | 내용 |
 |---|---|
-| `src/` | 공통: 로컬 HTTPS 서버(`server.rs`), 빈 광고(`banner.rs`), 인증서(`certs.rs`), hosts(`hosts.rs`), 설정 단계(`setup.rs`), 업데이트(`feed.rs`, `updater.rs`), 트레이·메뉴 막대(`ui.rs`), 사용자에게 보이는 모든 문구(`notices.rs`) |
+| `src/` | 공통: 로컬 HTTPS 서버(`server.rs`), 빈 광고(`banner.rs`), 인증서(`certs.rs`), hosts(`hosts.rs`), 설정 단계(`setup.rs`), 업데이트(`feed.rs`, `updater.rs`), 트레이·메뉴 막대(`ui.rs`), 사용자에게 보이는 알림·창·메뉴(`notices.rs`)와 그 문구(`text.toml`) |
 | `src/platform/` | `windows.rs`(설치·레지스트리·UAC·인증서 저장소), `macos.rs`(앱 번들·키체인·LaunchAgent) |
 | `packaging/` | `windows/build.ps1`(`dist/TalkNap.exe`), `macos/build.sh`(`TalkNap.app` 번들·서명·`dist/TalkNap.dmg`), `macos/Info.plist` |
 | `tools/` | 업데이트 정보 만들기·서명(`feed-sign/`, Ed25519), macOS 코드 서명 인증서(`new-macos-signing-cert.sh`), 업데이트 리허설용 시험 키(`test-feed/`) |
@@ -20,6 +20,10 @@ Rust 하나로 두 플랫폼을 만듭니다.
 | `site/` | 소개·다운로드 페이지(GitHub Pages, `.github/workflows/pages.yml`이 main에서 배포) |
 | `docs/kakaotalk.md` | 카카오톡의 광고 요청·응답·창 구조(실측) |
 | `VERSION` | 두 플랫폼 공통 버전 (`Cargo.toml`의 `version`과 같게) |
+
+### 문구 (`text.toml`)
+
+앱이 보여 주는 문구는 모두 `src/text.toml`에 있습니다. 문구만 고칠 때는 이 파일만 바꾸고 다시 빌드합니다. 코드는 `text!(new_version.body, version = v)`처럼 id로 부릅니다. `build.rs`가 이 파일로 `text!` 매크로를 만들어, 없는 id를 부르거나 `{version}` 같은 자리를 지우거나 이름을 바꾸면 빌드가 실패합니다. 쓰지 않는 문구가 남으면 테스트가 실패합니다. 앱 문구가 아닌 것(카카오톡 창 제목 비교 등)은 코드에 둡니다.
 
 ### 빈 광고 (`banner.rs`)
 

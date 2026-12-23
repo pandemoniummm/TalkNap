@@ -48,10 +48,10 @@ pub fn complete(m: &Missing) -> Result<(), String> {
     if m.cert {
         let old = certs::paths(&dir);
         if old.pem.exists() { platform::untrust_certificate(&old); }
-        certs::create(&dir).map_err(|e| format!("인증서를 만들지 못했습니다: {e}"))?;
+        certs::create(&dir).map_err(|e| text!(setup_error.certificate_not_created, why = e))?;
         platform::trust_certificate(&certs::paths(&dir))?;
         let p = certs::paths(&dir);
-        server::reload_cert(&p.pem, &p.key).map_err(|e| format!("새 인증서로 바꾸지 못했습니다: {e}"))?;
+        server::reload_cert(&p.pem, &p.key).map_err(|e| text!(setup_error.certificate_not_reloaded, why = e))?;
     } else if m.trust {
         platform::trust_certificate(&certs::paths(&dir))?;
     }
@@ -78,7 +78,7 @@ pub fn serve() -> Status {
     let p = certs::paths(&cert_dir());
     let cfg = match server::tls_config(&p.pem, &p.key) {
         Ok(c) => c,
-        Err(e) => return Status::Failed(format!("인증서를 읽지 못했습니다: {e}")),
+        Err(e) => return Status::Failed(text!(setup_error.certificate_not_read, why = e)),
     };
     open_log();
     match server::start(cfg, &server::listen_addresses(443)) {

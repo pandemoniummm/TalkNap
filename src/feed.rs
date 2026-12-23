@@ -13,7 +13,6 @@
 use base64::Engine;
 use serde::Deserialize;
 use std::cmp::Ordering;
-use std::fmt;
 use std::io::Read;
 use std::path::Path;
 
@@ -38,20 +37,6 @@ pub enum VerifyError {
     HashMismatch,
     BadSignature,
     BadPackage(String),
-}
-
-impl fmt::Display for VerifyError {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        match self {
-            VerifyError::BadFeed => write!(f, "업데이트 정보 형식이 올바르지 않습니다."),
-            VerifyError::OutsideRepository => write!(f, "다운로드 주소가 이 저장소의 릴리스가 아닙니다."),
-            VerifyError::TooLarge => write!(f, "파일이 너무 큽니다."),
-            VerifyError::SizeMismatch => write!(f, "파일 크기가 맞지 않습니다."),
-            VerifyError::HashMismatch => write!(f, "SHA-256이 맞지 않습니다."),
-            VerifyError::BadSignature => write!(f, "서명이 맞지 않습니다."),
-            VerifyError::BadPackage(why) => write!(f, "설치 파일을 확인하지 못했습니다: {why}"),
-        }
-    }
 }
 
 /// x.y.z (two to four parts), compared numerically.

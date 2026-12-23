@@ -1,12 +1,15 @@
-//! Everything the app says to the user, in one place for both platforms: notifications, questions and errors,
-//! the menu labels and the status line. The rest of the code picks one of these and shows it with `ui::show`,
-//! `ui::ask` or `ui::error`; how it's shown (a Windows notification, a message box) is up to the platform.
+//! Everything the app says to the user: notifications, questions and errors, the menu labels and the status line.
+//! The wording itself is in src/text.toml (by id, `text!`); here is what each one needs filled in. The rest of the
+//! code picks one of these and shows it with `ui::show`, `ui::ask` or `ui::error`; how it's shown (a Windows
+//! notification, a message box) is up to the platform.
 //!
 //! Style: short titles ("업데이트 완료", "광고 칸 비우기 실패"), bodies of at most two lines, everyday words rather than
 //! technical ones. Error details (why a file didn't verify, which program holds port 443) come from where the
 //! error happened and are put on the second line.
 
 use crate::VERSION;
+use crate::feed::VerifyError;
+use std::fmt;
 
 /// Something to know, nothing to decide: a notification where the platform has them.
 pub struct Notice { pub title: String, pub body: String }
@@ -17,200 +20,166 @@ pub struct Ask { pub title: String, pub body: String, pub ok: &'static str, pub 
 /// Something went wrong and the user should know (a message box, not a notification that could be missed).
 pub struct Problem { pub title: String, pub body: String }
 
-fn notice(title: &str, body: String) -> Notice { Notice { title: title.into(), body } }
-fn problem(title: &str, body: String) -> Problem { Problem { title: title.into(), body } }
+fn notice(title: &str, body: impl Into<String>) -> Notice { Notice { title: title.into(), body: body.into() } }
+fn problem(title: &str, body: impl Into<String>) -> Problem { Problem { title: title.into(), body: body.into() } }
+fn question(title: impl Into<String>, body: impl Into<String>, ok: &'static str, cancel: &'static str) -> Ask {
+    Ask { title: title.into(), body: body.into(), ok, cancel }
+}
 
 // ---------------------------------------------------------------- notifications
 
-pub fn updated(previous: &str) -> Notice { notice("업데이트 완료", format!("TalkNap {VERSION}\n이전 버전 {previous}")) }
+pub fn updated(previous: &str) -> Notice { notice(text!(updated.title), text!(updated.body, version = VERSION, previous = previous)) }
 /// Shown with the buttons below; the notification itself or `UPDATE` installs, `LATER` closes it.
-pub fn new_version(version: &str) -> Notice { notice("새 버전", format!("TalkNap {version}\n지금 업데이트할까요?")) }
+pub fn new_version(version: &str) -> Notice { notice(text!(new_version.title), text!(new_version.body, version = version)) }
 /// What a found version is told with (`UPDATE_BUTTONS`): news, or that installing it without asking failed.
 pub fn found(version: &str, install_failed: bool) -> Notice {
     if !install_failed { return new_version(version); }
-    notice("업데이트 실패", format!("TalkNap {version}\n설치하지 못했습니다. 다시 할까요?"))
+    notice(text!(auto_update_failed.title), text!(auto_update_failed.body, version = version))
 }
-pub const UPDATE: &str = "업데이트";
-pub const LATER: &str = "나중에";
+pub const UPDATE: &str = text!(button.update);
+pub const LATER: &str = text!(button.later);
 /// The ad addresses no longer come to this computer (another program or an antivirus put the hosts file back).
 /// Shown with `SET_UP_AGAIN` / `LATER`; the notification itself or `SET_UP_AGAIN` sets the hosts file up again.
-pub fn unrouted() -> Notice { notice("광고 차단이 풀렸습니다", "hosts 파일이 바뀌어 광고가 다시 보일 수 있습니다\n누르면 다시 비웁니다(관리자 권한 필요)".into()) }
-pub const SET_UP_AGAIN: &str = "다시 비우기";
+pub fn unrouted() -> Notice { notice(text!(unrouted.title), text!(unrouted.body)) }
+pub const SET_UP_AGAIN: &str = text!(button.set_up_again);
 /// The buttons of `found` and of `unrouted`: (label, id).
 pub const UPDATE_BUTTONS: &[(&str, &str)] = &[(UPDATE, "update"), (LATER, "later")];
 pub const SET_UP_AGAIN_BUTTONS: &[(&str, &str)] = &[(SET_UP_AGAIN, "setup"), (LATER, "later")];
 /// Every set of notification buttons. macOS shows only the sets registered at start (#31): a notification with
 /// another set comes without buttons.
 pub const BUTTON_SETS: &[&[(&str, &str)]] = &[UPDATE_BUTTONS, SET_UP_AGAIN_BUTTONS];
-pub fn up_to_date() -> Notice { notice("최신 버전", format!("TalkNap {VERSION}")) }
-pub fn installed() -> Notice { notice("설치 완료", "로그인하면 함께 켜집니다\n메뉴: 카카오톡 빈 칸 왼쪽 버튼".into()) }
+pub fn up_to_date() -> Notice { notice(text!(up_to_date.title), text!(up_to_date.body, version = VERSION)) }
+pub fn installed() -> Notice { notice(text!(installed.title), text!(installed.body)) }
 /// Started again while running (set up): the running copy says so instead of nothing happening.
-pub fn already_running() -> Notice { notice("이미 켜져 있습니다", "메뉴: 카카오톡 빈 칸 왼쪽 버튼".into()) }
-pub fn removed() -> Notice { notice("제거 완료", "TalkNap을 지웠습니다".into()) }
+pub fn already_running() -> Notice { notice(text!(already_running.title), text!(already_running.body)) }
+pub fn removed() -> Notice { notice(text!(removed.title), text!(removed.body)) }
 
 // ---------------------------------------------------------------- questions
 
 /// The consent question before the first setup. `login_item`: macOS has just added the login item (first_run), and
 /// shows its own "background activity" notification for it at about the same time.
 pub fn first_setup(login_item: bool) -> Ask {
+    // Short lines: a message box wraps long ones in the middle of a word.
     #[cfg(not(target_os = "macos"))]
     let body = {
         let _ = login_item;
-        // Short lines: a message box wraps long ones in the middle of a word.
-        "카카오톡 광고 칸을 비우려면 처음 한 번 준비가 필요합니다.\n\n\
-• 이 컴퓨터 전용 인증서를 등록합니다.\n   카카오톡 광고 주소 두 곳에만 쓰입니다.\n   serv.ds.kakao.com, display.ad.daum.net\n\
-• hosts 파일에 두 줄을 넣습니다(관리자 권한 필요).\n\n\
-광고 서버에는 접속하지 않고, 광고 대신 빈 칸이 보입니다.\n\
-다음 등 일부 사이트의 광고도 함께 안 보일 수 있습니다.\n\
-제거하면 모두 원래대로 돌아갑니다."
-            .to_string()
+        text!(first_setup.body)
     };
     // The macOS alert drops leading spaces and wraps short lines at its narrow width (in the middle of
     // "display.ad.daum.net"); a long body gets the wide alert. So: long sentences, one address per line (#32).
     #[cfg(target_os = "macos")]
-    let body = format!(
-        "카카오톡 광고 칸을 비우려면 처음 한 번 준비가 필요합니다.\n\n\
-• 이 컴퓨터 전용 인증서를 등록합니다. 카카오톡 광고 주소 두 곳에만 쓰입니다.\n\
-serv.ds.kakao.com\ndisplay.ad.daum.net\n\
-• hosts 파일에 두 줄을 넣습니다(관리자 권한 필요).\n{}\n\
-광고 서버에는 접속하지 않고, 광고 대신 빈 칸이 보입니다. 다음 등 일부 사이트의 광고도 함께 안 보일 수 있습니다. \
-제거하면 모두 원래대로 돌아갑니다.",
-        if login_item { format!("• {LOGIN_ITEM_NOTE}\n") } else { String::new() }
-    );
-    Ask { title: "광고 칸 비우기".into(), body, ok: "시작", cancel: "나중에" }
+    let body = text!(first_setup.body, login_item = if login_item { format!("• {LOGIN_ITEM_NOTE}\n") } else { String::new() });
+    question(text!(first_setup.title), body, text!(first_setup.ok), text!(first_setup.cancel))
 }
 
 /// macOS: what the system's one-time "background activity" notification is about (it can't be reworded, and on
 /// its own looks like something running in secret).
 #[cfg(target_os = "macos")]
-const LOGIN_ITEM_NOTE: &str =
-    "로그인할 때 TalkNap이 켜지도록 로그인 항목을 넣었습니다. macOS가 이 항목에 대해 백그라운드 활동 알림을 한 번 띄웁니다. 메뉴의 \"로그인할 때 실행\"에서 끌 수 있습니다.";
+const LOGIN_ITEM_NOTE: &str = text!(first_setup.login_item_note);
 
 /// macOS: "로그인할 때 실행" was turned on from the menu. macOS shows its background activity notification only the
 /// first time (turned off and on again it didn't), so this says what it was about rather than that it comes.
 #[cfg(target_os = "macos")]
-pub fn login_item_on() -> Notice {
-    notice("로그인할 때 실행", "로그인하면 TalkNap이 함께 켜집니다\nmacOS의 백그라운드 활동 알림이 이 항목입니다".into())
-}
+pub fn login_item_on() -> Notice { notice(text!(login_item_on.title), text!(login_item_on.body)) }
 
 pub fn offer_update(version: &str) -> Ask {
-    Ask { title: format!("새 버전 {version}"), body: "지금 업데이트할까요?".into(), ok: UPDATE, cancel: LATER }
+    question(text!(offer_update.title, version = version), text!(offer_update.body), UPDATE, LATER)
 }
 
 /// Setup has just finished while KakaoTalk runs: it keeps showing its own banner until it restarts. `ok` restarts
 /// it as the menu's "restart KakaoTalk" does (never without asking: it can cut a call or a message being written).
 pub fn restart_kakao() -> Ask {
-    Ask {
-        title: "카카오톡을 다시 시작할까요?".into(),
-        body: "광고 칸을 비우려면 카카오톡을 다시 시작해야 합니다.\n통화 중이거나 쓰던 메시지가 있으면 끊길 수 있습니다.".into(),
-        ok: "다시 시작",
-        cancel: LATER,
-    }
+    question(text!(restart_kakao.title), text!(restart_kakao.body), text!(restart_kakao.ok), LATER)
 }
 
 pub fn uninstall() -> Ask {
-    Ask {
-        title: "제거".into(),
-        body: "TalkNap을 제거할까요?\n이 앱이 바꾼 것을 모두 원래대로 돌려놓습니다. 카카오톡은 그대로입니다.".into(),
-        ok: "제거",
-        cancel: "취소",
-    }
+    question(text!(uninstall.title), text!(uninstall.body), text!(uninstall.ok), text!(uninstall.cancel))
 }
 
 /// The downloaded update didn't verify; `ok` opens the release page.
 pub fn update_unverified() -> Ask {
-    Ask {
-        title: "업데이트 중단".into(),
-        body: "받은 파일이 정식 파일인지 확인하지 못했습니다.\n릴리스 페이지에서 직접 받아 주세요.".into(),
-        ok: "릴리스 페이지 열기",
-        cancel: "닫기",
-    }
+    question(text!(update_unverified.title), text!(update_unverified.body), text!(update_unverified.ok), text!(update_unverified.cancel))
 }
 
 /// macOS: the app can't replace itself; `ok` opens the release page.
 pub fn update_not_possible() -> Ask {
-    Ask {
-        title: "업데이트 불가".into(),
-        body: "응용 프로그램 폴더 밖이거나 권한이 없습니다.\n릴리스 페이지에서 직접 받아 주세요.".into(),
-        ok: "릴리스 페이지 열기",
-        cancel: "닫기",
-    }
+    question(text!(update_not_possible.title), text!(update_not_possible.body), text!(update_not_possible.ok), text!(update_not_possible.cancel))
 }
 
 /// macOS: started from outside the Applications folder; `place` is where it runs ("디스크 이미지(TalkNap 2.7.1)",
 /// "다운로드 폴더"), empty when unknown.
 pub fn move_to_applications(place: &str) -> Ask {
-    let here = if place.is_empty() { "응용 프로그램 폴더 밖에서 실행 중입니다.".to_string() } else { format!("지금 {place}에서 실행 중입니다.") };
-    Ask {
-        title: "응용 프로그램 폴더로 옮기기".into(),
-        body: format!("{here}\n응용 프로그램 폴더로 옮겨야 로그인할 때 켜지고 업데이트됩니다."),
-        ok: "옮기기",
-        cancel: "그대로 실행",
-    }
+    let here = if place.is_empty() { text!(move_to_applications.here_unknown).to_string() } else { text!(move_to_applications.here, place = place) };
+    question(text!(move_to_applications.title), text!(move_to_applications.body, here = here),
+             text!(move_to_applications.ok), text!(move_to_applications.cancel))
 }
 
-/// macOS: started while another copy holds the lock and doesn't answer (it hangs): `name` with its particle
-/// ("TalkNap이"), `app` where it runs. `ok` stops it and starts this one.
-pub fn other_copy_running(name: &str, app: &str) -> Ask {
-    Ask {
-        title: "다른 곳에서 실행 중".into(),
-        body: format!("{name} 켜져 있어 이 앱을 켤 수 없습니다.\n{app}"),
-        ok: "끄고 이 앱 켜기",
-        cancel: "닫기",
-    }
+/// macOS: started while another copy holds the lock and doesn't answer (it hangs): `app` is where it runs. `ok`
+/// stops it and starts this one.
+pub fn other_copy_running(app: &str) -> Ask {
+    question(text!(other_copy_running.title), text!(other_copy_running.body, app = app), text!(other_copy_running.ok), text!(other_copy_running.cancel))
 }
 
 /// Windows: started while the running copy holds the lock and doesn't answer (frozen). `ok` stops it and starts
 /// this one.
 pub fn not_responding() -> Ask {
-    Ask {
-        title: "TalkNap이 응답하지 않음".into(),
-        body: "켜져 있는 TalkNap이 응답하지 않습니다.\n끄고 다시 켤까요?".into(),
-        ok: "끄고 다시 켜기",
-        cancel: "닫기",
-    }
+    question(text!(not_responding.title), text!(not_responding.body), text!(not_responding.ok), text!(not_responding.cancel))
 }
 
 // ---------------------------------------------------------------- problems
 
-pub fn check_failed(why: &str) -> Problem { problem("업데이트 확인 실패", why.into()) }
+pub fn check_failed(why: &str) -> Problem { problem(text!(check_failed.title), text!(check_failed.body, why = why)) }
 /// The update information couldn't be fetched (not: fetched and not valid, which `check_failed` says).
-pub fn check_failed_offline(why: &str) -> Problem { problem("업데이트 확인 실패", format!("인터넷 연결을 확인해 주세요.
-{why}")) }
-pub fn download_failed(why: &str) -> Problem { problem("업데이트 실패", format!("인터넷 연결을 확인해 주세요.\n{why}")) }
-pub fn setup_failed(why: &str) -> Problem { problem("광고 칸 비우기 실패", why.into()) }
-pub fn port_busy(who: &str) -> Problem { problem("443 포트 사용 중", format!("다른 프로그램이 443 포트를 쓰고 있습니다.\n{who}")) }
+pub fn check_failed_offline(why: &str) -> Problem { problem(text!(check_failed_offline.title), text!(check_failed_offline.body, why = why)) }
+pub fn download_failed(why: &str) -> Problem { problem(text!(download_failed.title), text!(download_failed.body, why = why)) }
+pub fn setup_failed(why: &str) -> Problem { problem(text!(setup_failed.title), text!(setup_failed.body, why = why)) }
+pub fn port_busy(who: &str) -> Problem { problem(text!(port_busy.title), text!(port_busy.body, who = who)) }
 /// macOS: as `other_copy_running`, but where it runs is unknown (not an app bundle).
-pub fn other_copy_unknown(name: &str) -> Problem { problem("다른 곳에서 실행 중", format!("{name} 켜져 있어 이 앱을 켤 수 없습니다.\n그 앱을 끄고 다시 실행해 주세요.")) }
+pub fn other_copy_unknown() -> Problem { problem(text!(other_copy_unknown.title), text!(other_copy_unknown.body)) }
 /// Windows: as `not_responding`, but which process it is isn't known.
-pub fn not_responding_unknown() -> Problem { problem("TalkNap이 응답하지 않음", "작업 관리자에서 TalkNap을 끝내고\n다시 실행해 주세요.".into()) }
-pub fn failed(why: &str) -> Problem { problem("오류", why.into()) }
-pub fn uninstall_incomplete(left: &str) -> Problem { problem("제거 중 오류", format!("일부를 정리하지 못했습니다.\n{left}")) }
-pub fn move_failed(folder: &str) -> Problem { problem("옮기기 실패", format!("{folder}에 직접 끌어다 놓아 주세요.")) }
-pub fn login_item_failed(why: &str) -> Problem { problem("로그인 항목 변경 실패", why.into()) }
+pub fn not_responding_unknown() -> Problem { problem(text!(not_responding_unknown.title), text!(not_responding_unknown.body)) }
+pub fn failed(why: &str) -> Problem { problem(text!(failed.title), text!(failed.body, why = why)) }
+pub fn uninstall_incomplete(left: &str) -> Problem { problem(text!(uninstall_incomplete.title), text!(uninstall_incomplete.body, left = left)) }
+pub fn move_failed(folder: &str) -> Problem { problem(text!(move_failed.title), text!(move_failed.body, folder = folder)) }
+pub fn login_item_failed(why: &str) -> Problem { problem(text!(login_item_failed.title), text!(login_item_failed.body, why = why)) }
+
+/// Here rather than in feed.rs, which tools/feed-sign builds too, without the app's wording.
+impl fmt::Display for VerifyError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(match self {
+            VerifyError::BadFeed => text!(update_error.bad_feed),
+            VerifyError::OutsideRepository => text!(update_error.outside_repository),
+            VerifyError::TooLarge => text!(update_error.too_large),
+            VerifyError::SizeMismatch => text!(update_error.size_mismatch),
+            VerifyError::HashMismatch => text!(update_error.hash_mismatch),
+            VerifyError::BadSignature => text!(update_error.bad_signature),
+            VerifyError::BadPackage(why) => return f.write_str(&text!(update_error.bad_package, why = why)),
+        })
+    }
+}
 
 // ---------------------------------------------------------------- menu and status
 
 pub mod menu {
-    pub const SETUP: &str = "광고 칸 비우기 시작…";
-    pub const UPDATE: &str = "업데이트";
-    pub const CHANGES: &str = "변경 내역 보기";
-    pub const SKIP: &str = "이 버전 건너뛰기";
-    pub const CHECK: &str = "업데이트 확인";
-    pub const AUTO_UPDATE: &str = "자동 업데이트";
-    pub const LOGIN: &str = "로그인할 때 실행";
-    pub const RESTART_KAKAO: &str = "카카오톡 다시 시작";
-    pub const UNINSTALL: &str = "TalkNap 제거…";
-    pub const QUIT: &str = "종료";
-    pub fn update_to(version: &str) -> String { format!("{version}(으)로 업데이트") }
+    pub const SETUP: &str = text!(menu.setup);
+    pub const UPDATE: &str = text!(menu.update);
+    pub const CHANGES: &str = text!(menu.changes);
+    pub const SKIP: &str = text!(menu.skip);
+    pub const CHECK: &str = text!(menu.check);
+    pub const AUTO_UPDATE: &str = text!(menu.auto_update);
+    pub const LOGIN: &str = text!(menu.login);
+    pub const RESTART_KAKAO: &str = text!(menu.restart_kakao);
+    pub const UNINSTALL: &str = text!(menu.uninstall);
+    pub const QUIT: &str = text!(menu.quit);
+    pub fn update_to(version: &str) -> String { text!(menu.update_to, version = version) }
 }
 
 pub mod status {
-    pub const SERVING: &str = "광고 칸을 비우는 중";
-    pub const NOT_SET_UP: &str = "아직 광고 칸을 비우지 않습니다";
-    pub const PORT_BUSY: &str = "443 포트를 다른 프로그램이 쓰고 있습니다";
-    pub const NOT_ROUTED: &str = "광고 주소가 이 컴퓨터로 오지 않습니다";
-    pub fn failed(why: &str) -> String { format!("오류: {why}") }
+    pub const SERVING: &str = text!(status.serving);
+    pub const NOT_SET_UP: &str = text!(status.not_set_up);
+    pub const PORT_BUSY: &str = text!(status.port_busy);
+    pub const NOT_ROUTED: &str = text!(status.not_routed);
+    pub fn failed(why: &str) -> String { text!(status.failed, why = why) }
 }
 
 #[cfg(test)]
@@ -250,15 +219,30 @@ mod tests {
 
     #[test]
     fn a_failed_automatic_install_says_so() {
-        let n = found("9.9.9", true);
-        assert_eq!((n.title.as_str(), n.body.as_str()), ("업데이트 실패", "TalkNap 9.9.9\n설치하지 못했습니다. 다시 할까요?"));
-        assert_eq!(found("9.9.9", false).title, "새 버전");
+        assert_eq!(found("9.9.9", true).title, text!(auto_update_failed.title));
+        assert_eq!(found("9.9.9", false).title, text!(new_version.title));
+        assert!(found("9.9.9", true).body.contains("9.9.9"));
     }
 
     #[test]
-    fn offline_check_says_so_first() {
-        let p = check_failed_offline("Connection refused");
-        assert_eq!(p.body, "인터넷 연결을 확인해 주세요.
-Connection refused");
+    fn offline_check_gives_the_reason_too() {
+        let (offline, other) = (check_failed_offline("Connection refused").body, check_failed("Connection refused").body);
+        assert!(offline.contains("Connection refused") && offline != other);
+    }
+
+    /// Wording no code uses would only mislead whoever edits src/text.toml.
+    #[test]
+    fn all_wording_is_used() {
+        fn sources(dir: &std::path::Path, out: &mut String) {
+            for f in std::fs::read_dir(dir).unwrap() {
+                let f = f.unwrap().path();
+                if f.is_dir() { sources(&f, out) } else if f.extension().is_some_and(|e| e == "rs") { *out += &std::fs::read_to_string(&f).unwrap(); }
+            }
+        }
+        let mut code = String::new();
+        sources(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut code);
+        for id in crate::TEXT_IDS {
+            assert!(code.contains(&format!("text!({id})")) || code.contains(&format!("text!({id},")), "src/text.toml: {id} is not used");
+        }
     }
 }

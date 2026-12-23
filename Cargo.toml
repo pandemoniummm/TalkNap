@@ -52,6 +52,10 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["std
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "libc", "NSWorkspace", "NSRunningApplication"] }
 objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "UNUserNotificationCenter", "UNNotificationContent", "UNNotificationRequest", "UNNotificationCategory", "UNNotificationAction", "UNNotificationResponse", "UNNotification", "UNNotificationSettings", "UNNotificationTrigger"] }
 
+[build-dependencies]
+# src/text.toml, the app's wording (build.rs)
+toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
+
 [target.'cfg(windows)'.build-dependencies]
 winresource = "0.1"
 
