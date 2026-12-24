@@ -1,10 +1,9 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/banner-dark.svg">
-  <img src="assets/readme/banner-light.svg" width="100%" alt="TalkNap: 카카오톡 광고 칸을 빈 칸으로">
+  <img src="assets/readme/banner-light.svg" width="100%" alt="TalkNap: 카톡 광고, 비웠어요. 광고 자리를 빈 칸으로 바꿔 줍니다">
 </picture>
 
-**TalkNap** — 카카오톡 광고 칸에 낮잠을.
-TalkNap은 카카오톡 PC(Windows, macOS)의 광고 배너를 비우는 작은 프로그램입니다. 예전 이름은 KakaoAdHide입니다.
+**TalkNap**은 카카오톡 PC(Windows, macOS)의 광고 배너를 비우는 작은 프로그램입니다. 예전 이름은 KakaoAdHide입니다.
 카카오톡이 광고를 받아 오는 요청을 이 컴퓨터 안에서 대신 받아, 광고 대신 **카카오톡 배경색만 칠한 빈 칸**을 돌려줍니다.
 
 [![release](https://img.shields.io/github/v/release/pandemoniummm/TalkNap?style=flat-square&label=release&color=1f8fd6)](../../releases/latest)

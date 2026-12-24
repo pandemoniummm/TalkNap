@@ -86,6 +86,8 @@ cargo run --release --manifest-path tools/icon-gen/Cargo.toml
 
 README의 카카오톡 창 그림(`assets/readme/kakaotalk*.svg`)은 `python3 tools/site/window.py`로 만듭니다. 메뉴 버튼 모양을 바꾸면 이 스크립트의 `BUTTON`도 고치고 다시 실행합니다. 링크 미리보기(`site/og.png`)는 이 그림을 써서 `swift tools/site/og.swift`(macOS, 저장소 폴더에서)로 만들므로 이어서 실행합니다.
 
+README 맨 위 배너(`assets/readme/banner-*.svg`)는 `swift tools/site/banner.swift`(macOS, 저장소 폴더에서)로 만듭니다. GitHub는 SVG에 웹 글꼴을 쓰지 못하므로 글자를 윤곽선으로 넣습니다. 문구를 바꾸려면 SVG가 아니라 이 스크립트를 고칩니다.
+
 macOS는 번들 ID로 찾은 앱 아이콘을 시스템 아이콘 캐시에 두고 갱신하지 않아, 아이콘을 바꾼 뒤 업데이트한 앱은 알림에 옛 아이콘이 남습니다(재부팅해도 그대로, #79). 앱이 고치지 않고 릴리스 노트와 README "자주 묻는 질문"에 아래 두 줄을 안내합니다(첫 줄은 캐시를 지우고, 둘째 줄은 알림 프로세스를 다시 시작합니다. 지운 캐시는 macOS가 다시 만듭니다).
 
 ```bash

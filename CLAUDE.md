@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-TalkNap(예전 이름 KakaoAdHide): 카카오톡 PC(Windows, macOS) 광고 칸을 비우는 Rust 앱. 앱 이름은 한국어 화면에서도 "TalkNap"입니다. "낮잠"은 README·사이트의 소개 문구에만 씁니다("카카오톡 광고 칸에 낮잠을"). 2.7.0부터 파일·레지스트리·번들 ID까지 모두 TalkNap이고, 3.0.0에서 옛 KakaoAdHide를 옮기는 코드를 지웠습니다. hosts로 광고 주소를 127.0.0.1로 보내고, 자체 서명 인증서로 443 포트에서 빈 광고를 돌려줍니다. 구조·빌드·릴리스 절차는 [docs/development.md](docs/development.md), 업데이트 피드는 [docs/update-feed.md](docs/update-feed.md), 실측한 카카오톡 구조는 [docs/kakaotalk.md](docs/kakaotalk.md)에 있습니다. 카카오톡에서 새로 알아낸 것은 kakaotalk.md에 적습니다. 여기에는 그 문서에 없는 작업 규칙만 적습니다.
+TalkNap(예전 이름 KakaoAdHide): 카카오톡 PC(Windows, macOS) 광고 칸을 비우는 Rust 앱. 앱 이름은 한국어 화면에서도 "TalkNap"입니다. 소개 문구는 README 배너·사이트·링크 미리보기가 똑같이 "카톡 광고, 비웠어요."와 문고리표 "방해 금지"를 씁니다. "낮잠" 비유는 쓰지 않습니다. 2.7.0부터 파일·레지스트리·번들 ID까지 모두 TalkNap이고, 3.0.0에서 옛 KakaoAdHide를 옮기는 코드를 지웠습니다. hosts로 광고 주소를 127.0.0.1로 보내고, 자체 서명 인증서로 443 포트에서 빈 광고를 돌려줍니다. 구조·빌드·릴리스 절차는 [docs/development.md](docs/development.md), 업데이트 피드는 [docs/update-feed.md](docs/update-feed.md), 실측한 카카오톡 구조는 [docs/kakaotalk.md](docs/kakaotalk.md)에 있습니다. 카카오톡에서 새로 알아낸 것은 kakaotalk.md에 적습니다. 여기에는 그 문서에 없는 작업 규칙만 적습니다.
 
 ## 사용자와 일하는 규칙
 
