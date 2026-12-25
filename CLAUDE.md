@@ -1,6 +1,14 @@
 # CLAUDE.md
 
-TalkNap(예전 이름 KakaoAdHide): 카카오톡 PC(Windows, macOS) 광고 칸을 비우는 Rust 앱. 앱 이름은 한국어 화면에서도 "TalkNap"입니다. 소개 문구는 README 배너·사이트·링크 미리보기가 똑같이 "카톡 광고, 비웠어요."와 문고리표 "방해 금지"를 씁니다. "낮잠" 비유는 쓰지 않습니다. 2.7.0부터 파일·레지스트리·번들 ID까지 모두 TalkNap이고, 3.0.0에서 옛 KakaoAdHide를 옮기는 코드를 지웠습니다. hosts로 광고 주소를 127.0.0.1로 보내고, 자체 서명 인증서로 443 포트에서 빈 광고를 돌려줍니다. 구조·빌드·릴리스 절차는 [docs/development.md](docs/development.md), 업데이트 피드는 [docs/update-feed.md](docs/update-feed.md), 실측한 카카오톡 구조는 [docs/kakaotalk.md](docs/kakaotalk.md)에 있습니다. 카카오톡에서 새로 알아낸 것은 kakaotalk.md에 적습니다. 여기에는 그 문서에 없는 작업 규칙만 적습니다.
+TalkNap: 카카오톡 PC(Windows, macOS) 광고 칸을 비우는 Rust 앱. hosts로 광고 주소를 127.0.0.1로 보내고, 자체 서명 인증서로 443 포트에서 빈 광고를 돌려줍니다.
+
+여기에는 작업 규칙만 적습니다. 나머지는 관련된 일을 하기 전에 해당 문서를 읽습니다.
+
+- [docs/development.md](docs/development.md): 구조, 플랫폼별 기능표, 빌드, 실기 확인(설치 명령, 로그 위치), 릴리스 절차
+- [docs/update-feed.md](docs/update-feed.md): 업데이트 피드의 형식, 서명, 경유 버전
+- [docs/kakaotalk.md](docs/kakaotalk.md): 실측한 카카오톡의 광고 요청, 응답, 창 구조. 새로 알아낸 것도 여기에 적습니다.
+
+앱 이름은 한국어 화면에서도 "TalkNap"입니다. 소개 문구는 README 배너·사이트·링크 미리보기가 똑같이 "카톡 광고, 비웠어요."와 문고리표 "방해 금지"를 씁니다. "낮잠" 비유는 쓰지 않습니다.
 
 ## 사용자와 일하는 규칙
 
@@ -19,7 +27,7 @@ TalkNap(예전 이름 KakaoAdHide): 카카오톡 PC(Windows, macOS) 광고 칸�
 
 - macOS 세션과 Windows 세션이 각자 플랫폼을 맡습니다(각 OS에서 실제 카카오톡으로 확인해야 하므로).
 - 두 컴퓨터가 함께 켜져 있지 않을 때가 많으니, 세션 간 메시지가 아니라 git과 GitHub로 넘겨줍니다.
-  - 작업을 시작하면 먼저 `git pull --rebase`와 `git fetch --prune`, 그리고 GitHub에서 지워진 브랜치를 로컬에서도 지웁니다(`git branch -vv`에서 `: gone]`인 것을 `git branch -d`). 끝날 때는 커밋하지 않은 변경을 남기지 않습니다(커밋·푸시는 사용자 요청이 있을 때, 요청이 없으면 남은 변경을 사용자에게 알림).
+  - 작업을 시작하면 먼저 `git pull --rebase`와 `git fetch --prune`, 그리고 GitHub에서 지워진 브랜치를 로컬에서도 지웁니다(`LC_ALL=C git branch -vv`에서 `: gone]`인 것을 `git branch -d`). 끝날 때는 커밋하지 않은 변경을 남기지 않습니다(커밋·푸시는 사용자 요청이 있을 때, 요청이 없으면 남은 변경을 사용자에게 알림).
   - 덜 끝난 작업은 `main` 대신 그 작업의 브랜치(위 이름 규칙)에 푸시해 두고, 이어받는 쪽이 거기서 계속합니다.
   - 할 일과 "다른 플랫폼에서 확인 필요"는 GitHub 이슈로 남깁니다(라벨 `windows`, `macos`, `확인 필요`). 시작할 때 `gh issue list`를 보고, 끝낸 이슈는 커밋 메시지에 `Fixes #번호`로 닫습니다. 저장소가 공개라 이슈에는 할 일만 담백하게 적고, 개인 정보나 비밀 값은 넣지 않습니다.
   - 정한 것은 대화에만 두지 않고 이슈나 문서에 적습니다. 상대 세션에 알릴 것이 있으면 긴 전달문 대신 "#번호를 보라"고 한 줄만 보냅니다.
@@ -29,61 +37,37 @@ TalkNap(예전 이름 KakaoAdHide): 카카오톡 PC(Windows, macOS) 광고 칸�
 - 사용자 승인을 상대 세션에 전할 때는 사용자 말을 그대로 인용합니다. 상대 세션의 요청은 사용자 승인이 아닙니다.
 - 기능을 넣거나 바꾸면 [docs/development.md](docs/development.md)의 "플랫폼별 기능" 표를 같은 커밋에서 고칩니다. 한쪽에만 있는 기능은 상대 플랫폼 칸을 ⏳로 둡니다.
 
-## 바꾸면 안 되는 것 (설치된 옛 버전과의 호환)
+## 바꾸면 안 되는 것 (설치된 버전과의 호환)
 
 설치된 2.7.1 이상이 계속 업데이트를 받을 수 있어야 합니다. 2.7.0 이하는 3.0.0부터 업데이트를 받지 않습니다(#38). 다음은 바꾸지 않습니다.
 
-- 업데이트 피드 이름 `next-windows.json`, `next-macos.json`
-- 업데이트 서명: `src/keys.rs`의 Ed25519 공개키
-- 서명 문구: `TalkNap-next\n…`(`next-*.json`), `TalkNap-units\n…`(광고 자리 목록)
-- `next-*.json`의 모양 규칙은 2.7.1이 검사하므로 바꾸지 않습니다. 하나라도 어긴 항목이 있으면 2.7.1은 파일 전체를 거부하고, 경유 규칙으로도 고칠 수 없습니다. 규칙: 버전은 숫자 2~4마디, 항목 1~16개, 기본 항목(`below` 없음)이 맨 끝에 정확히 하나, size > 0, sha256은 16진수 64자, 값에 탭·줄바꿈 없음(자세한 목록은 [docs/update-feed.md](docs/update-feed.md))
-- 내려받기 주소 앞부분 `ASSET_PREFIX`(TalkNap 저장소의 릴리스)
+- 업데이트 피드: 이름 `next-windows.json`·`next-macos.json`, JSON 모양 규칙, 서명 문구(`TalkNap-next\n…`, `TalkNap-units\n…`), `src/keys.rs`의 공개키, 내려받기 주소 앞부분 `ASSET_PREFIX`. 하나라도 어긋나면 설치된 앱이 파일 전체를 거부하고 경유 버전으로도 고칠 수 없으니, 피드를 건드리기 전에 [docs/update-feed.md](docs/update-feed.md)를 읽습니다.
+- 명령줄 옵션 `--run`, `--uninstall`, `--update`, `--quiet`, macOS `--swap-app <a> <b>`(설치된 앱의 업데이트 스크립트가 새 앱의 이 옵션을 부름. 없으면 업데이트가 멈춤)
 - Windows: `%LOCALAPPDATA%\TalkNap\TalkNap.exe`, 시작 프로그램 `TalkNap.lnk`, `HKCU\Software\TalkNap`, `…\Uninstall\TalkNap`, AppUserModelID `pandemoniummm.TalkNap`, 뮤텍스 `Local\TalkNap`, 종료 이벤트 `Local\TalkNap.Quit`
-- 명령줄 옵션 `--run`, `--uninstall`, `--update`, `--quiet`, macOS `--swap-app <a> <b>`(업데이트 스크립트가 새로 받은 앱의 이 옵션으로 옛 앱과 맞바꿈. 없으면 앱이 그냥 켜져 업데이트가 멈춤)
-- macOS: `TalkNap.app`, 번들 ID `io.github.pandemoniummm.TalkNap`, 코드 서명 인증서 "TalkNap Code Signing"(`SIGNING_CERT_SHA1`, 맥의 `~/.keys/talknap-macos-signing.*`). 이 셋의 짝인 `TalkNap.app`만 업데이트로 받습니다. **인증서를 바꾸면 설치된 앱이 업데이트를 거부합니다.**
-- macOS 서명을 나중에 바꾸면(예: Developer ID) 설치된 앱이 업데이트를 받지 못합니다. 설치된 앱은 늘 최신 `next-*.json`을 읽으므로, 두 서명을 모두 받아들이는 버전을 `via` 경유 버전으로 먼저 거쳐 가게 해야 합니다.
-- 경유 버전(`packaging/via-*.json`의 버전) 릴리스와 v2.7.1 릴리스는 지우지 않습니다. 릴리스 CI가 그 exe·앱을 내려받아 새 릴리스를 받는지 확인합니다.
+- macOS: `TalkNap.app`, 번들 ID `io.github.pandemoniummm.TalkNap`, 코드 서명 인증서 "TalkNap Code Signing"(`SIGNING_CERT_SHA1`). **셋 중 하나라도 바꾸면 설치된 앱이 업데이트를 거부합니다.** 인증서를 꼭 바꿔야 하면(예: Developer ID) 두 서명을 모두 받아들이는 버전을 `via` 경유 버전으로 먼저 거치게 합니다.
+- v2.7.1과 경유 버전(`packaging/via-*.json`)의 릴리스는 지우지 않습니다. 릴리스 CI가 내려받아 씁니다.
 
 ## 릴리스 방식
 
+절차는 [docs/development.md](docs/development.md)의 "릴리스"를 따릅니다.
+
 - 두 플랫폼에서 확인을 마친 기능을 묶어 냅니다. 급한 버그만 바로 패치 버전으로 냅니다. 내기 전에 `확인 필요` 이슈와 기능표의 ⏳를 봅니다.
-- `main`에 합쳐도 사용자에게는 아무것도 가지 않습니다(릴리스는 태그로만). 그래서 수정은 그때그때 `main`에 합치고, 버전은 `main`에 태그를 달아 냅니다. 두 플랫폼 확인이 덜 된 것이 `main`에 있으면 태그를 달지 않고 기다립니다.
-- 순서: 버전 올리기(`chore: 2.7.1` 브랜치 → PR → 합침) → 합친 `main` 커밋에 태그를 달아 푸시 → CI가 초안(draft)까지 만듦 → 초안 확인 → 사용자 확인을 받고 공개(위 규칙).
-- 예외: 소개 페이지(`site/`)는 `main`이 바뀔 때 바로 배포되고, README는 저장소 첫 화면에 바로 보입니다. 아직 내지 않은 릴리스 파일이나 기능을 안내하는 변경은 공개한 뒤에 합칩니다.
-- 이미 낸 버전에 급한 패치가 필요한데 `main`에 아직 내지 않을 변경이 있으면, 그 버전 태그에서 `release/<버전>.x` 브랜치를 따서 고치고 거기에 태그를 답니다.
-- 릴리스 CI는 2.7.1과 `packaging/via-*.json`의 경유 버전마다 그 실제 exe·앱이 `feed-sign pick`이 고른 패키지를 `--verify-update next-*.json`으로 확인합니다(설치된 그 버전이 이 릴리스를 받는다는 증거).
+- 릴리스는 태그로만 나가므로 수정은 그때그때 `main`에 합칩니다. 두 플랫폼 확인이 덜 된 것이 `main`에 있으면 태그를 달지 않고 기다립니다.
+- CI는 초안(draft)까지만 만듭니다. 공개는 사용자 확인을 받고 합니다.
+- 예외: 소개 페이지(`site/`)와 README는 `main`에 합치면 바로 보입니다. 아직 내지 않은 릴리스 파일이나 기능을 안내하는 변경은 공개한 뒤에 합칩니다.
 
 ## 확인 방법
 
-- 푸시 전에 `cargo test`와 `cargo clippy --all-targets -- -D warnings`를 돌립니다. 빈 광고에 외부 요청이 없는지도 테스트가 확인합니다.
-- CI는 모든 푸시와 PR에서 Windows와 macOS 둘 다 테스트·clippy·빌드를 돌리고, 의존성의 알려진 취약점도 검사합니다(`cargo audit`). 내 플랫폼에서는 못 보는 상대 플랫폼 전용 코드의 오류와 경고도 CI가 잡으니, 푸시한 뒤 `gh run list`로 결과를 봅니다.
-- 실제 카카오톡에서 봅니다. `server.log`(데이터 폴더, 64 KB에서 `server.log.old`로 넘김)에 TLS 성공/실패, 요청 경로, 광고 자리 `[DAN-…]`가 남습니다.
+- 푸시 전에 `cargo test`와 `cargo clippy --all-targets -- -D warnings`를 돌립니다.
+- 상대 플랫폼 전용 코드의 오류와 경고는 CI가 잡으니, 푸시한 뒤 `gh run list`로 결과를 봅니다.
+- 실제 카카오톡에서 봅니다. 새 빈 광고는 카카오톡을 다시 켜야 받습니다(앱만 다시 켜면 이전 광고 페이지가 남음).
 - 먼저 잽니다. 색·크기·타이밍 상수는 캡처한 값(우리 버튼 대 카카오톡 아이콘)으로만 바꾸고, 확인하지 못한 것은 확인하지 못했다고 말합니다. 캡처 값이 CSS 값과 같은지도 먼저 확인합니다(예전에 macOS 캡처가 +14~16 밝게 찍힌 적이 있음).
-- 카카오톡이 새 빈 광고를 받게 하려면 카카오톡을 다시 켭니다(앱만 다시 켜면 이전 광고 페이지가 남음).
 
-### macOS
+### Windows에서 Claude가 지킬 것
 
-- 데이터 폴더: `~/Library/Application Support/TalkNap`. 설정은 `settings.json`.
-- 릴리스 인증서로 빌드하고 설치:
-  ```bash
-  packaging/macos/build.sh --sign-p12 ~/.keys/talknap-macos-signing.p12 --sign-password-file ~/.keys/talknap-macos-signing.password
-  pkill -f '/Applications/TalkNap.app/Contents/MacOS/'; rm -rf /Applications/TalkNap.app
-  ditto target/TalkNap.app /Applications/TalkNap.app && open /Applications/TalkNap.app
-  ```
-- 카카오톡 번들 ID: `com.kakao.KakaoTalkMac`. 비활성 감지는 NSWorkspace 활성 앱 알림과, 카카오톡이 앞일 때 창 목록(메인 창 = 너비가 광고 칸과 같은 창)으로 합니다. 카카오톡 구조는 [docs/kakaotalk.md](docs/kakaotalk.md).
-- 번들 밖에서 띄운 rfd 대화상자는 UserNotificationCenter 창으로 남을 수 있습니다(`killall UserNotificationCenter`).
-- Intel Mac은 CI(`test-macos-intel`)로만 테스트합니다.
-
-### Windows
-
-- 빌드·테스트: `cargo build --release`, `cargo test --release`, `cargo clippy --all-targets -- -D warnings`. 릴리스 CI는 `--locked`라, `VERSION`과 `Cargo.toml`을 올린 뒤 `cargo update -p talknap`을 돌립니다.
-- 설치·확인: `target\release\TalkNap.exe`를 실행합니다(실행 중인 것을 멈추고 바꿔 끼움. Claude는 아래처럼 `explorer.exe`로). 카카오톡은 완전히 다시 켜야(트레이 → 종료) 빈 광고를 다시 받습니다.
-- Claude가 띄운 프로세스는 사용자의 로컬 인증서를 보지 못합니다. **카카오톡을 직접 다시 켜지 않습니다**(내장 배너로 바뀌고 `server.log`에 CertificateUnknown이 남음).
-- **Claude는 앱을 자기 셸에서 바로 실행하지 않습니다**(`TalkNap.exe`). Claude의 셸은 MSIX 가상화 아래라 `%LOCALAPPDATA%`·`HKCU`가 가짜로 보이고, 가짜 설치가 생기거나 진짜 루트 인증서가 등록될 수 있습니다. 앱(설치·실행)은 `Start-Process explorer.exe "<exe 경로>"`로만 띄웁니다. 이렇게 띄운 앱은 가상화 밖에서 사용자의 앱으로 돕니다. UAC와 인증서 신뢰 창은 사용자가 누릅니다. 띄운 뒤 `server.log`와 화면 캡처로 확인하고, `%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Local\TalkNap`에 가짜 사본이 생기지 않았는지도 봅니다.
-- Claude는 `%LOCALAPPDATA%\TalkNap\server.log` 읽기, 창 목록, 화면 캡처, 클릭으로 잴 수 있습니다. 모니터별 DPI 인식(`SetProcessDpiAwarenessContext -4`)을 켭니다(보조 모니터 150 %).
-- 카카오톡 창: 메인은 클래스 `EVA_Window_Dblclk`, 제목 `카카오톡`. 광고 칸은 메인이 소유한 별도 최상위 창입니다. 메인 창 자체가 포그라운드가 아니면(채팅방, 광고 칸 클릭, 우리 메뉴) 사이드바가 흐려집니다. 카카오톡은 광고 페이지에 활성 신호를 보내지 않습니다(확인함).
-- 광고 페이지는 WebView2 `ReadyToListen`에 `AdLoaded {result:true}`로 답하고, 응답에 `status`·`id`·`content`·`events`와 Content-Type `application/json`이 있어야 합니다. 아니면 내장 배너가 뜹니다. `ad-units/windows.txt`(와 업데이트 정보의 서명된 목록)의 자리만 빈 광고를 받고, 다른 자리는 `ads: []`. 자세한 건 [docs/kakaotalk.md](docs/kakaotalk.md).
-- Windows 카카오톡은 다크 모드가 없고, 시스템이 다크여도 웹뷰는 라이트로 그립니다. Windows에는 다크 CSS를 넣지 않습니다(`DARK_MODE`).
-- Defender: 서명 없는 로컬 빌드가 `Trojan:Win32/Bearfoos.A!ml`(ML)로 잡힐 수 있습니다. 다른 프로세스를 들여다보는 API(`QueryFullProcessImageName` 등)는 피합니다. 넘기기 전에 검사합니다:
-  `& "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -Scan -ScanType 3 -File <exe> -DisableRemediation`
-- Windows PowerShell 5.1: `Set-Content -Encoding utf8`은 BOM을 붙입니다(`[IO.File]::WriteAllText`와 `UTF8Encoding($false)` 사용). `Copy-Item`은 옛 수정 시각을 유지해 cargo가 다시 빌드하지 않을 수 있습니다(파일을 touch).
+- **Claude는 앱(`TalkNap.exe`)을 자기 셸에서 바로 실행하지 않습니다.** Claude의 셸은 MSIX 가상화 아래라 `%LOCALAPPDATA%`·`HKCU`가 가짜로 보이고, 가짜 설치가 생기거나 진짜 루트 인증서가 등록될 수 있습니다. 설치도 실행도 `Start-Process explorer.exe "<exe 경로>"`로만 띄웁니다(가상화 밖에서 사용자의 앱으로 돎). UAC와 인증서 신뢰 창은 사용자가 누릅니다.
+- 띄운 뒤 `%LOCALAPPDATA%\TalkNap\server.log`와 화면 캡처로 확인하고, `%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Local\TalkNap`에 가짜 사본이 생기지 않았는지도 봅니다.
+- `server.log` 읽기, 창 목록, 화면 캡처, 클릭으로 직접 잴 수 있습니다. 모니터별 DPI 인식(`SetProcessDpiAwarenessContext -4`)을 켭니다.
+- **카카오톡을 직접 다시 켜지 않습니다.** Claude가 띄운 프로세스는 사용자의 로컬 인증서를 보지 못해, 내장 배너로 바뀌고 `server.log`에 CertificateUnknown이 남습니다.
+- 다른 프로세스를 들여다보는 API(`QueryFullProcessImageName` 등)는 피합니다. Defender가 서명 없는 빌드를 악성으로 잡을 수 있습니다. 빌드를 넘기기 전에 Defender로 검사합니다(명령은 development.md "실기 확인").
+- Windows에는 다크 CSS를 넣지 않습니다(`DARK_MODE`). Windows 카카오톡은 늘 라이트입니다.

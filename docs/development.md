@@ -8,7 +8,7 @@ Rust 하나로 두 플랫폼을 만듭니다.
 
 | 경로 | 내용 |
 |---|---|
-| `src/` | 공통: 로컬 HTTPS 서버(`server.rs`), 빈 광고(`banner.rs`), 인증서(`certs.rs`), hosts(`hosts.rs`), 설정 단계(`setup.rs`), 업데이트(`feed.rs`, `updater.rs`), 트레이·메뉴 막대(`ui.rs`), 사용자에게 보이는 모든 문구(`notices.rs`) |
+| `src/` | 공통: 로컬 HTTPS 서버(`server.rs`), 빈 광고(`banner.rs`), 인증서(`certs.rs`), hosts(`hosts.rs`), 설정 단계(`setup.rs`), 업데이트(`feed.rs`, `updater.rs`), 트레이·메뉴 막대(`ui.rs`), 사용자에게 보이는 모든 문구(`text.toml`, 창과 알림은 `notices.rs`가 채움) |
 | `src/platform/` | `windows.rs`(설치·레지스트리·UAC·인증서 저장소), `macos.rs`(앱 번들·키체인·LaunchAgent) |
 | `packaging/` | `windows/build.ps1`(`dist/TalkNap.exe`), `macos/build.sh`(`TalkNap.app` 번들·서명·`dist/TalkNap.dmg`), `macos/Info.plist` |
 | `tools/` | 업데이트 정보 만들기·서명(`feed-sign/`, Ed25519), macOS 코드 서명 인증서(`new-macos-signing-cert.sh`), 업데이트 리허설용 시험 키(`test-feed/`) |
@@ -30,7 +30,7 @@ Rust 하나로 두 플랫폼을 만듭니다.
   - WebView2로 `ReadyToListen`을 보내고 `AdLoaded {result:true}` 응답을 기다립니다. 없으면 실패로 보고 대체 배너를 띄웁니다.
 - 사이드바 부분의 폭은 페이지가 직접 계산합니다: `광고 칸 높이 × SIDEBAR_PER_SLOT`(Windows 122/188, macOS 78/100). Windows 웹뷰의 CSS 픽셀은 카카오톡 배율을 따라가지 않지만, 사이드바와 광고 칸은 함께 커지기 때문입니다.
 - 사이드바 부분에 메뉴 버튼을 그립니다. 누르면 `/talknap/menu?t=<토큰>`을 요청하고, 앱이 커서 위치에 메뉴를 띄웁니다. 토큰은 처음 한 번 만들어 저장합니다(Windows는 레지스트리 `MenuToken`).
-- 버튼은 카카오톡 메인 창이 앞에 있지 않으면 흐려집니다(채팅방·설정 창이 앞이어도). 웹뷰는 창 상태를 모르므로 앱이 알아내고, 빈 광고가 `/talknap/state?t=<토큰>`에 SSE 연결 하나를 열어 상태가 바뀔 때 받습니다(`server::set_kakao_active`). 서버는 옛 경로 `/kakaoadhide/menu`, `/kakaoadhide/state`도 계속 받습니다(이미 받아 둔 옛 광고 페이지용. 정리 버전에서 지움).
+- 버튼은 카카오톡 메인 창이 앞에 있지 않으면 흐려집니다(채팅방·설정 창이 앞이어도). 웹뷰는 창 상태를 모르므로 앱이 알아내고, 빈 광고가 `/talknap/state?t=<토큰>`에 SSE 연결 하나를 열어 상태가 바뀔 때 받습니다(`server::set_kakao_active`).
   - Windows: 포그라운드 변경 이벤트(`SetWinEventHook`)와 메인 창의 클래스·제목.
   - macOS: 활성 앱 알림(NSWorkspace)으로 카카오톡이 앞인지 알고, 카카오톡이 앞인 동안만 0.25초마다 창 목록(`CGWindowListCopyWindowInfo`)의 맨 앞 창을 봅니다. 창 제목은 화면 기록 권한이 있어야 보이므로, 빈 광고가 SSE 주소에 붙여 보내는 광고 칸 폭(`&w=`, 메인 창 폭과 같음)으로 메인 창을 찾습니다.
 - 테스트가 빈 광고에 외부 요청이 없는지 확인합니다(메뉴 버튼의 로컬 요청과 상태 스트림, 두 로컬 주소만 허용).
@@ -63,7 +63,7 @@ Rust 하나로 두 플랫폼을 만듭니다.
 | 자동 설치 실패를 알림 | ⏳ | ✅ | 묻지 않고 설치하다 실패하면(내려받기, 파일 확인 등) "새 버전" 대신 "업데이트 실패 — 설치하지 못했습니다. 다시 할까요?" 알림(버튼은 같음). "새 버전" 알림과 따로 버전마다 한 번(설정 `FailedVersion`)이라, 먼저 "새 버전"으로 알린 버전이 실패해도 알림. 다시 눌러 실패하면 창으로 알림. macOS는 리허설(손상된 패키지)에서 알림, 알림의 [업데이트]로 다시 설치, 알림이 꺼졌을 때의 창까지 확인 (#86) |
 | 새 버전을 알림 버튼으로 묻기 | ✅ | ✅ | 메뉴의 업데이트 확인이나 자동 설치를 못 했을 때. 알림이나 [업데이트]를 누르면 바로 설치 |
 | 설치·업데이트 후 TalkNap 다시 실행 | ✅ | ✅ | |
-| 2.7.0 이하에서 업데이트 | ➖ | ➖ | 3.0.0부터 지원하지 않음(#38). 2.7.0 이하가 읽던 업데이트 정보(`feed-*.json` 등)를 더 올리지 않고, 옛 이름(KakaoAdHide)에서 옮기는 코드도 없음. 제거하고 새로 설치 |
+| 2.7.0 이하에서 업데이트 | ➖ | ➖ | 3.0.0부터 지원하지 않음(#38). 2.7.0 이하가 읽던 업데이트 정보(`feed-*.json` 등)를 더 올리지 않고, 옛 설치를 옮기는 코드도 없음. 제거하고 새로 설치 |
 | 업데이트 중 앱 자리가 비지 않게 | ➖ | ✅ | macOS: 바꿔 끼우기 스크립트가 새 앱의 `--swap-app`(APFS `renamex_np` `RENAME_SWAP`)으로 한 번에 맞바꿈. 맞바꾸지 못하면(APFS 아님 등) 예전처럼 옮겨 두고 바꿈. 옛 버전이 받은 새 앱의 `--swap-app`을 부르므로 이 옵션은 없애지 않음. 이 스크립트를 가진 버전이 다음 업데이트를 받을 때부터 적용. 시작할 때 앱 옆의 `.TalkNap.app.update-<pid>`·`.TalkNap.app.previous-<pid>`를 그 pid의 스크립트가 끝났으면 지움(응용 프로그램 폴더의 앱만). Windows는 앱 옆에 사본을 두지 않음(받은 파일은 `%TEMP%`, 시작할 때 `cleanup_update_temp`가 지움) (#19) |
 | 로그인할 때 실행 | ✅ | ✅ | Windows: 시작 프로그램 바로가기(설치의 일부). 제거하면 작업 관리자의 켜기/끄기 기록도 지움. macOS: LaunchAgent가 `open -a` 대신 앱 실행 파일을 직접 실행해 "백그라운드에서 허용"·알림에 `open`이 아니라 TalkNap으로 보임(아이콘은 팀 ID가 없어 실행 파일 모양). 앱이 launchd 작업 자체가 되므로 `AbandonProcessGroup`으로 업데이트 바꿔 끼우기 스크립트가 함께 죽지 않게 함. 시작할 때 LaunchAgent가 지금 앱을 가리키지 않으면(앱을 옮김) 다시 씀(응용 프로그램 폴더의 앱만) |
 | 로그인 항목의 백그라운드 활동 알림 안내 | ➖ | ✅ | macOS가 로그인 항목을 보고 띄우는 "백그라운드 활동" 알림은 문구를 바꿀 수 없어, 처음 설치할 때 첫 실행 창(로그인 항목을 넣었을 때만)과 메뉴에서 "로그인할 때 실행"을 켤 때 알림으로 무슨 항목인지 알림. 첫 실행 창은 맥 전용 본문(긴 문장으로 넓은 창, 주소는 한 줄에 하나). 끄고 다시 켜면 macOS는 알림을 다시 띄우지 않음(실기 확인) (#32) |
@@ -148,6 +148,33 @@ cargo run --manifest-path tools/feed-sign/Cargo.toml --features test-feed -- nex
 
 시험 2.7.0 앱을 `/Applications`에 설치하고 켭니다. 1분 뒤 확인에서 묻지 않고 2.7.1, 이어서 2.7.2로 바뀌고 "업데이트 완료"는 2.7.2에서 한 번 뜹니다(이전 버전 2.7.0). 자동 업데이트를 끄면 메뉴의 업데이트 확인 → 알림 → [업데이트]로 같은 길을 봅니다. 끝나면 보통 빌드를 다시 설치합니다.
 
+## 실기 확인
+
+실제 카카오톡에서 봅니다. 데이터 폴더의 `server.log`(64 KB에서 `server.log.old`로 넘김)에 TLS 성공/실패, 요청 경로, 광고 자리 `[DAN-…]`가 남습니다. 카카오톡이 새 빈 광고를 받게 하려면 카카오톡을 다시 켭니다(앱만 다시 켜면 이전 광고 페이지가 남음).
+
+### macOS
+
+- 데이터 폴더: `~/Library/Application Support/TalkNap`. 설정은 `settings.json`.
+- 릴리스 인증서로 빌드하고 설치:
+  ```bash
+  packaging/macos/build.sh --sign-p12 ~/.keys/talknap-macos-signing.p12 --sign-password-file ~/.keys/talknap-macos-signing.password
+  pkill -f '/Applications/TalkNap.app/Contents/MacOS/'; rm -rf /Applications/TalkNap.app
+  ditto target/TalkNap.app /Applications/TalkNap.app && open /Applications/TalkNap.app
+  ```
+- 번들 밖에서 띄운 rfd 대화상자는 UserNotificationCenter 창으로 남을 수 있습니다(`killall UserNotificationCenter`).
+- Intel Mac은 CI(`test-macos-intel`)로만 테스트합니다.
+
+### Windows
+
+- 데이터 폴더: `%LOCALAPPDATA%\TalkNap`.
+- `cargo build --release` 뒤 `target\release\TalkNap.exe`를 실행하면 설치됩니다(실행 중인 것을 멈추고 바꿔 끼움). 카카오톡은 트레이 → 종료로 완전히 끈 뒤 다시 켭니다.
+- 창을 재거나 캡처하는 도구는 모니터별 DPI 인식(`SetProcessDpiAwarenessContext -4`)을 켭니다. 배율이 다른 모니터에서는 값이 틀어집니다.
+- Defender가 서명 없는 로컬 빌드를 `Trojan:Win32/Bearfoos.A!ml`(ML)로 잡을 수 있습니다. 넘기기 전에 검사합니다.
+  ```powershell
+  & "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -Scan -ScanType 3 -File <exe> -DisableRemediation
+  ```
+- Windows PowerShell 5.1: `Set-Content -Encoding utf8`은 BOM을 붙입니다(`[IO.File]::WriteAllText`와 `UTF8Encoding($false)` 사용). `Copy-Item`은 옛 수정 시각을 유지해 cargo가 다시 빌드하지 않을 수 있습니다(파일을 touch).
+
 ## 릴리스
 
 ### 처음 한 번: 업데이트 서명 키
@@ -208,3 +235,5 @@ git push origin :refs/tags/v2.1.0; git tag -d v2.1.0
 ```
 
 고칠 것을 PR로 `main`에 합친 뒤 3번을 다시 합니다. 공개한 태그는 옮기지 않습니다.
+
+이미 낸 버전에 급한 패치가 필요한데 `main`에 아직 내지 않을 변경이 있으면, 그 버전 태그에서 `release/<버전>.x` 브랜치를 따서 고치고 거기에 태그를 답니다.
