@@ -12,3 +12,7 @@ target/
 
 # macOS Finder
 .DS_Store
+
+# Claude Code, this computer only
+.claude/settings.local.json
+.claude/worktrees/
