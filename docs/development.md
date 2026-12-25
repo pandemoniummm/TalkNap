@@ -175,6 +175,15 @@ cargo run --manifest-path tools/feed-sign/Cargo.toml --features test-feed -- nex
   ```
 - Windows PowerShell 5.1: `Set-Content -Encoding utf8`은 BOM을 붙입니다(`[IO.File]::WriteAllText`와 `UTF8Encoding($false)` 사용). `Copy-Item`은 옛 수정 시각을 유지해 cargo가 다시 빌드하지 않을 수 있습니다(파일을 touch).
 
+## Claude Code 설정
+
+`.claude/settings.json`과 `.claude/hooks/`는 CLAUDE.md의 규칙 가운데 기계가 막을 수 있는 것을 막습니다. 두 플랫폼이 같이 쓰고, 훅은 `sh`로 돕니다(Windows는 Git Bash 필요). 훅 자체가 오류나 시간 초과로 끝나면 막지 않고 넘어갑니다.
+
+- `~/.keys/` 읽기 차단: 파일 도구와 `cat` 같은 명령만 막는 안전장치이고, 모든 프로그램을 막지는 못합니다. `build.sh --sign-p12 …`는 그대로 됩니다.
+- `no-direct-run.sh`: Windows에서 `TalkNap.exe` 직접 실행과 `cargo run`을 막습니다. `explorer.exe`로 띄우기, Defender 검사, 복사는 됩니다.
+- `pre-push-check.sh`: `git push` 전에 clippy와 테스트를 돌리고 실패하면 막습니다. `main`과 다른 파일이 CI도 건너뛰는 것(`site/`, `docs/`, `*.md`)뿐이면 건너뜁니다. `build.yml`의 `paths-ignore`를 바꾸면 여기도 바꿉니다.
+- 혼자만 쓸 설정은 `.claude/settings.local.json`에 둡니다(커밋되지 않음).
+
 ## 릴리스
 
 ### 처음 한 번: 업데이트 서명 키
