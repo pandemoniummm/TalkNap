@@ -594,9 +594,12 @@ pub fn run(at_sign_in: bool) -> ! {
         menu_window: None,
     };
 
+    // Once leaving, nothing more is handled: events that queued up meanwhile still arrive before the loop ends. An
+    // uninstall takes our hosts lines out, and its own route check would offer to put them back (#96).
+    let mut leaving = false;
     event_loop.run(move |event, target, control_flow| {
         *control_flow = ControlFlow::Wait;
-        let exit = match event {
+        leaving = leaving || match event {
             Event::NewEvents(StartCause::Init) => { app.init(at_sign_in, target); false }
             #[cfg(any(windows, target_os = "macos"))]
             Event::UserEvent(UserEvent::ShowMenu) => { app.show_menu(); false }
@@ -620,7 +623,7 @@ pub fn run(at_sign_in: bool) -> ! {
             Event::UserEvent(UserEvent::Menu(id)) => app.menu(&id),
             _ => false,
         };
-        if exit { *control_flow = ControlFlow::Exit; }
+        if leaving { *control_flow = ControlFlow::Exit; }
     })
 }
 
