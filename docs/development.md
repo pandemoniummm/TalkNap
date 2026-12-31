@@ -161,7 +161,7 @@ cargo run --manifest-path tools/feed-sign/Cargo.toml --features test-feed -- nex
   pkill -f '/Applications/TalkNap.app/Contents/MacOS/'; rm -rf /Applications/TalkNap.app
   ditto target/TalkNap.app /Applications/TalkNap.app && open /Applications/TalkNap.app
   ```
-- 번들 밖에서 띄운 rfd 대화상자는 UserNotificationCenter 창으로 남을 수 있습니다(`killall UserNotificationCenter`).
+- 창(질문·안내·오류)은 `CFUserNotification`으로 띄워 앱이 아니라 UserNotificationCenter의 창입니다. 앱이 먼저 꺼지면 창만 남을 수 있습니다(`killall UserNotificationCenter`). 앱 아이콘은 실행 파일에 넣어 둔 것을 창이 떠 있는 동안만 임시 파일로 씁니다(제거한 뒤의 창에는 번들이 없음).
 - Intel Mac은 CI(`test-macos-intel`)로만 테스트합니다.
 - 처음 받는 사람처럼 설치해 보기: dmg를 브라우저나 AirDrop으로 받아(격리 표시가 붙음) 엽니다. dmg는 바로 열리고 "그래도 열기"는 앱을 처음 켤 때 한 번만 필요해야 합니다. dmg는 일부러 서명하지 않습니다. 자체 서명한 dmg는 macOS가 따로 한 번 더 막습니다(#98).
 

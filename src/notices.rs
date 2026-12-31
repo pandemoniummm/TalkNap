@@ -38,6 +38,9 @@ pub fn found(version: &str, install_failed: bool) -> Notice {
 }
 pub const UPDATE: &str = text!(button.update);
 pub const LATER: &str = text!(button.later);
+/// The only button of a message box (macOS; Windows names it itself).
+#[cfg(target_os = "macos")]
+pub const OK: &str = text!(button.ok);
 /// The ad addresses no longer come to this computer (another program or an antivirus put the hosts file back).
 /// Shown with `SET_UP_AGAIN` / `LATER`; the notification itself or `SET_UP_AGAIN` sets the hosts file up again.
 pub fn unrouted() -> Notice { notice(text!(unrouted.title), text!(unrouted.body)) }

@@ -30,6 +30,9 @@ base64 = "0.22"
 tray-icon = "0.26"
 muda = "0.21"
 tao = "0.37"
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+# Not macOS: there rfd's boxes have no app icon and an English "OK" (platform/macos.rs, `alert`).
 rfd = { version = "0.18", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
@@ -50,6 +53,8 @@ objc2 = "0.6"
 block2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSNotification", "NSString", "NSOperation", "NSArray", "NSDictionary", "NSValue", "NSEnumerator", "NSSet", "NSError", "NSBundle"] }
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "libc", "NSWorkspace", "NSRunningApplication"] }
+# The message boxes (CFUserNotification).
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFDate", "CFString", "CFURL", "CFUserNotification"] }
 objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "UNUserNotificationCenter", "UNNotificationContent", "UNNotificationRequest", "UNNotificationCategory", "UNNotificationAction", "UNNotificationResponse", "UNNotification", "UNNotificationSettings", "UNNotificationTrigger"] }
 
 [build-dependencies]
