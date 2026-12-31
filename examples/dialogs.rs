@@ -78,7 +78,7 @@ fn shoot(n: usize, file: &Path) -> Result<(), String> {
     let shot = capture(child.id(), file);
     let _ = child.kill();
     let _ = child.wait();
-    // Outside an app bundle rfd's alert can belong to UserNotificationCenter and outlive the child.
+    // The alert belongs to UserNotificationCenter and can outlive the child.
     #[cfg(target_os = "macos")]
     let _ = Command::new("/usr/bin/killall").arg("UserNotificationCenter").status();
     shot

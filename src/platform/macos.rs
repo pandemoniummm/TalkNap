@@ -131,6 +131,30 @@ pub fn set_hosts(add: bool) -> Result<(), String> {
     if ok { Ok(()) } else { Err(text!(setup_error.hosts_not_allowed).into()) }
 }
 
+// ---------------------------------------------------------------- message boxes
+
+/// A message box with one or two buttons; true when `ok` was picked. Blocks until it's closed.
+/// The box belongs to the system (UserNotificationCenter), which knows neither the app's icon nor its language:
+/// without an icon and a button title it shows a generic icon and "OK" (#97). rfd uses the same call but can't pass
+/// an icon. The icon has to be a file: it comes from the executable, not from the bundle, which is already in the
+/// Trash when "제거 완료" is shown.
+pub fn alert(title: &str, text: &str, ok: &str, cancel: Option<&str>) -> bool {
+    use objc2_core_foundation::{
+        kCFUserNotificationDefaultResponse, kCFUserNotificationNoteAlertLevel, CFString, CFUserNotification, CFURL,
+    };
+    let icon_file = std::env::temp_dir().join(format!("TalkNap-icon-{}.icns", std::process::id()));
+    let icon = std::fs::write(&icon_file, include_bytes!("../../packaging/macos/AppIcon.icns")).ok()
+        .and_then(|()| CFURL::from_file_path(&icon_file));
+    let (title, text, ok, cancel) = (CFString::from_str(title), CFString::from_str(text), CFString::from_str(ok), cancel.map(CFString::from_str));
+    let mut response = 0;
+    let failed = unsafe {
+        CFUserNotification::display_alert(0.0, kCFUserNotificationNoteAlertLevel, icon.as_deref(), None, None,
+            Some(&title), Some(&text), Some(&ok), cancel.as_deref(), None, &mut response)
+    };
+    let _ = std::fs::remove_file(&icon_file);
+    failed == 0 && response == kCFUserNotificationDefaultResponse
+}
+
 // ---------------------------------------------------------------- app location, login item, single instance
 
 /// …/TalkNap.app when running from a bundle.

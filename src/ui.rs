@@ -11,6 +11,10 @@ use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy, EventLoopWi
 use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem};
 use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
 
+#[cfg(target_os = "macos")]
+pub fn message(title: &str, text: &str) { platform::alert(title, text, notices::OK, None); }
+
+#[cfg(not(target_os = "macos"))]
 pub fn message(title: &str, text: &str) {
     let _ = rfd::MessageDialog::new().set_level(rfd::MessageLevel::Info).set_title(title).set_description(text)
         .set_buttons(rfd::MessageButtons::Ok).show();
@@ -31,6 +35,10 @@ pub fn ask(a: &Ask) -> bool { confirm_label(&a.title, &a.body, a.ok, a.cancel) }
 /// Something went wrong: a message box (not a notification that could be missed).
 pub fn error(p: &Problem) { message(&p.title, &p.body) }
 
+#[cfg(target_os = "macos")]
+fn confirm_label(title: &str, text: &str, ok: &str, cancel: &str) -> bool { platform::alert(title, text, ok, Some(cancel)) }
+
+#[cfg(not(target_os = "macos"))]
 fn confirm_label(title: &str, text: &str, ok: &str, cancel: &str) -> bool {
     match rfd::MessageDialog::new().set_level(rfd::MessageLevel::Info).set_title(title).set_description(text)
         .set_buttons(rfd::MessageButtons::OkCancelCustom(ok.into(), cancel.into())).show()
