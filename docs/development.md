@@ -134,7 +134,7 @@ python -m http.server 8765 --bind 127.0.0.1 --directory <서버>
 3. `server.log`의 `update check: … available`, `installing automatically`, `update notice held`/`shown`, `started`로 확인합니다.
 4. 끝나면 보통 빌드(`target\release\TalkNap.exe`)를 다시 설치합니다. 시험 빌드는 진짜 업데이트를 받지 못합니다.
 
-macOS 예(같은 버전들): 받은 앱의 코드 서명을 확인하므로 릴리스 인증서로 서명한 dmg를 씁니다. 서버 폴더는 `releases/latest/download/next-macos.json`, `releases/download/v<버전>/TalkNap.dmg`입니다.
+macOS 예(같은 버전들): 받은 앱의 코드 서명을 확인하므로 앱을 릴리스 인증서로 서명한 dmg를 씁니다(dmg 자체는 서명하지 않음). 서버 폴더는 `releases/latest/download/next-macos.json`, `releases/download/v<버전>/TalkNap.dmg`입니다.
 
 ```bash
 export TALKNAP_TEST_FEED=http://127.0.0.1:8765/
@@ -163,6 +163,7 @@ cargo run --manifest-path tools/feed-sign/Cargo.toml --features test-feed -- nex
   ```
 - 번들 밖에서 띄운 rfd 대화상자는 UserNotificationCenter 창으로 남을 수 있습니다(`killall UserNotificationCenter`).
 - Intel Mac은 CI(`test-macos-intel`)로만 테스트합니다.
+- 처음 받는 사람처럼 설치해 보기: dmg를 브라우저나 AirDrop으로 받아(격리 표시가 붙음) 엽니다. dmg는 바로 열리고 "그래도 열기"는 앱을 처음 켤 때 한 번만 필요해야 합니다. dmg는 일부러 서명하지 않습니다. 자체 서명한 dmg는 macOS가 따로 한 번 더 막습니다(#98).
 
 ### Windows
 
@@ -234,7 +235,7 @@ tools/new-macos-signing-cert.sh --set-secret
    올라가는 파일: `TalkNap.exe`, `next-windows.json`, `TalkNap.dmg`, `next-macos.json`, `SHA256SUMS.txt`
    - `next-*.json`(2.7.1부터 앱이 읽음)을 릴리스마다 새로 서명합니다([update-feed.md](update-feed.md)).
    - CI는 출발점마다 실제 설치된 버전의 exe·앱을 내려받아 `--verify-update`로 새 피드와 새 파일을 확인합니다(2.7.1과 `via` 경유 버전). 이 확인이 실패하면 설치된 버전이 이 릴리스를 받지 못한다는 뜻이니 공개하지 않습니다.
-5. 초안을 확인하고, 사용자 확인을 받은 뒤 릴리스 노트를 쓰고 **Publish release**를 누르면, 그때부터 사용자에게 업데이트 알림이 갑니다.
+5. 초안을 확인하고(macOS는 초안의 dmg를 브라우저로 받아 "처음 받는 사람처럼 설치해 보기"까지), 사용자 확인을 받은 뒤 릴리스 노트를 쓰고 **Publish release**를 누르면, 그때부터 사용자에게 업데이트 알림이 갑니다.
 6. 소개 페이지(`site/`)는 `main`이 바뀔 때 바로 배포되고, README는 저장소 첫 화면에 바로 보입니다. 아직 내지 않은 릴리스 파일이나 기능을 안내하는 변경(내려받기 파일 이름, 새 기능 설명 등)은 릴리스를 공개한 다음에 합칩니다.
 
 공개 전에 태그를 다시 붙여야 하면(CI 실패를 고친 뒤 등):

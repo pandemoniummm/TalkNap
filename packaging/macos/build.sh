@@ -172,8 +172,8 @@ APPLESCRIPT
   sync
   hdiutil detach -quiet "$mnt" || hdiutil detach -quiet -force "$mnt"
   hdiutil_retry convert "$rw" -format ULFO -ov -o "$dmg"
-  if [[ "$identity" == "-" ]]; then codesign --force --sign - "$dmg"
-  else codesign --force --sign "$identity" --keychain "$keychain" --timestamp=none "$dmg"; fi
+  # Not signed on purpose: macOS blocks a downloaded image with a self-signed signature ("Open Anyway" once for the
+  # image, once more for the app) but opens an unsigned one. The updater checks the app inside, not the image (#98).
   echo "built $dmg"
   shasum -a 256 "$dmg"
 fi
